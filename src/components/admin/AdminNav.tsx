@@ -14,6 +14,7 @@ const LINKS = [
   { href: '/admin/votes', label: 'Кто как голосовал' },
   { href: '/admin/seasons', label: 'Сезоны' },
   { href: '/admin/iceberg', label: 'Айсберг' },
+  { href: '/admin/bgb', label: 'BGB турниры' },
   { href: '/admin/dota', label: 'Dota 2' },
 ];
 

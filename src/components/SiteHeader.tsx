@@ -11,6 +11,7 @@ const LINKS = [
   { href: '/awards', label: 'SWAG Awards' },
   { href: '/iceberg', label: 'Айсберг' },
   { href: '/history', label: 'История' },
+  { href: '/bgb', label: 'BGB' },
   { href: '/dota', label: 'Dota 2' },
 ];
 

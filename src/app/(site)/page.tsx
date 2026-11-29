@@ -6,6 +6,7 @@ const SECTIONS = [
   { href: '/awards', title: 'SWAG Awards', description: 'Голосование за номинации сервера', icon: 'trophy' as const },
   { href: '/iceberg', title: 'Айсберг', description: 'Чем глубже, тем инсайдернее', icon: 'iceberg' as const },
   { href: '/history', title: 'История', description: 'Ключевые события сервера', icon: 'scroll' as const },
+  { href: '/bgb', title: 'BGB', description: 'Benya Gaming Battle Cup — наши турниры', icon: 'bracket' as const },
   { href: '/dota', title: 'Dota 2', description: 'Ранги участников сервера', icon: 'gamepad' as const },
 ];
 
