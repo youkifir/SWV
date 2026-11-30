@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import ImagePicker from './ImagePicker';
+import DiscordPicker from './DiscordPicker';
 import { adminFetch } from '@/lib/adminFetch';
 import { PlaceBadge } from '@/components/Icon';
 import type { Nominee } from '@/lib/types';
@@ -99,6 +100,7 @@ export default function NomineeManager({ nominationId, nominees, archive, onChan
       {sorted.map((n) =>
         editId === n.id ? (
           <div key={n.id} className="card stack" style={{ gap: 8 }}>
+            <DiscordPicker onPick={(p) => { setEName(p.name); setEAvatar(p.avatarUrl); }} />
             <input value={eName} onChange={(e) => setEName(e.target.value)} placeholder="Имя / ник" />
             <ImagePicker label="Фото" value={eAvatar} onChange={setEAvatar} />
             {archive && (
@@ -134,6 +136,7 @@ export default function NomineeManager({ nominationId, nominees, archive, onChan
       {sorted.length === 0 && <p className="muted">Номинантов пока нет.</p>}
 
       <form onSubmit={handleAdd} className="stack" style={{ gap: 8, marginTop: 8 }}>
+        <DiscordPicker onPick={(p) => { setName(p.name); setAvatarUrl(p.avatarUrl); }} />
         <div className="row">
           <input placeholder={archive ? 'Победитель / призёр' : 'Имя номинанта'} value={name} onChange={(e) => setName(e.target.value)} style={{ flex: 1 }} />
           {archive && (
