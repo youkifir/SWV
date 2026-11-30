@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
 import { loadTournamentFull } from '@/lib/bgb';
+import { fetchDotaPlayer } from '@/lib/dota';
 import type { BgbListItem } from '@/lib/bgbTypes';
 
 // Публичный API: только опубликованные турниры, всегда свежие данные.
@@ -16,6 +17,21 @@ export async function GET(req: NextRequest) {
   if (id) {
     const full = await loadTournamentFull(db, id, true);
     if (!full) return NextResponse.json({ ok: false, error: 'Турнир не найден' }, { status: 404, headers });
+    // Игрокам, связанным с таблицей Dota, подтягиваем ранг из OpenDota (кэш 5 минут)
+    const linkedIds = Array.from(new Set(full.teams.flatMap((t) => t.players.map((p) => p.dota_player_id).filter((x): x is string => Boolean(x)))));
+    if (linkedIds.length) {
+      const { data: dotaRows } = await db.from('dota_players').select('id, name, steam_account_id').in('id', linkedIds);
+      const stats = await Promise.all((dotaRows ?? []).map((r) => fetchDotaPlayer(r.id as string, r.name as string, r.steam_account_id as number)));
+      const byId = new Map(stats.map((st) => [st.id, st]));
+      for (const team of full.teams) {
+        for (const player of team.players) {
+          const st = player.dota_player_id ? byId.get(player.dota_player_id) : undefined;
+          player.dota = st
+            ? { steamAccountId: st.steamAccountId, personaName: st.personaName, avatarUrl: st.avatarUrl, medal: st.medal, stars: st.stars, isImmortal: st.isImmortal, leaderboardRank: st.leaderboardRank }
+            : null;
+        }
+      }
+    }
     return NextResponse.json({ ok: true, full }, { headers });
   }
 

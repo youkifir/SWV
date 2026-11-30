@@ -4,19 +4,29 @@ import { useState } from 'react';
 import ImagePicker from '@/components/admin/ImagePicker';
 import TeamLogo from '@/components/bgb/TeamLogo';
 import { bgbApi } from '@/lib/bgbAdmin';
-import type { BgbPlayer, BgbTeam } from '@/lib/bgbTypes';
+import type { BgbPlayer, BgbTeam, DotaOption } from '@/lib/bgbTypes';
 
-type Props = { tournamentId: string; teams: BgbTeam[]; onChanged: () => void };
+type Props = { tournamentId: string; teams: BgbTeam[]; dotaPlayers: DotaOption[]; onChanged: () => void };
 
-function PlayerRow({ player, onChanged }: { player: BgbPlayer; onChanged: () => void }) {
+function DotaSelect({ value, onChange, options }: { value: string; onChange: (v: string) => void; options: DotaOption[] }) {
+  return (
+    <select aria-label="Игрок из рейтинга Dota" value={value} onChange={(e) => onChange(e.target.value)} style={{ flex: 1, minWidth: 170 }}>
+      <option value="">Dota: без привязки</option>
+      {options.map((o) => <option key={o.id} value={o.id}>Dota: {o.name}</option>)}
+    </select>
+  );
+}
+
+function PlayerRow({ player, dotaPlayers, onChanged }: { player: BgbPlayer; dotaPlayers: DotaOption[]; onChanged: () => void }) {
   const [editing, setEditing] = useState(false);
   const [nick, setNick] = useState(player.nickname);
   const [role, setRole] = useState(player.role ?? '');
   const [captain, setCaptain] = useState(player.is_captain);
+  const [dotaId, setDotaId] = useState(player.dota_player_id ?? '');
   const [error, setError] = useState<string | null>(null);
 
   async function save() {
-    const data = await bgbApi('players', 'PATCH', { id: player.id, nickname: nick, role, is_captain: captain });
+    const data = await bgbApi('players', 'PATCH', { id: player.id, nickname: nick, role, is_captain: captain, dota_player_id: dotaId || null });
     if (!data.ok) return setError(data.error ?? 'Не удалось сохранить');
     setEditing(false);
     setError(null);
@@ -36,9 +46,10 @@ function PlayerRow({ player, onChanged }: { player: BgbPlayer; onChanged: () => 
           <input value={role} onChange={(e) => setRole(e.target.value)} placeholder="Роль / позиция" style={{ flex: 1, minWidth: 120 }} />
           <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={captain} onChange={(e) => setCaptain(e.target.checked)} style={{ width: 'auto' }} />Капитан</label>
         </div>
+        <DotaSelect value={dotaId} onChange={setDotaId} options={dotaPlayers} />
         <div className="row">
           <button style={{ padding: '6px 12px', fontSize: 12 }} onClick={save}>Сохранить</button>
-          <button className="secondary" style={{ padding: '6px 12px', fontSize: 12 }} onClick={() => { setEditing(false); setNick(player.nickname); setRole(player.role ?? ''); setCaptain(player.is_captain); }}>Отмена</button>
+          <button className="secondary" style={{ padding: '6px 12px', fontSize: 12 }} onClick={() => { setEditing(false); setNick(player.nickname); setRole(player.role ?? ''); setCaptain(player.is_captain); setDotaId(player.dota_player_id ?? ''); }}>Отмена</button>
         </div>
         {error && <p className="error-text">{error}</p>}
       </div>
@@ -50,6 +61,7 @@ function PlayerRow({ player, onChanged }: { player: BgbPlayer; onChanged: () => 
         {player.is_captain && <span style={{ color: 'var(--accent)' }}>(к) </span>}
         {player.nickname}
         {player.role && <span className="muted"> · {player.role}</span>}
+        {player.dota_player_id && <span className="pill" style={{ marginLeft: 8, fontSize: 11 }}>Dota: {dotaPlayers.find((d) => d.id === player.dota_player_id)?.name ?? 'привязан'}</span>}
       </span>
       <span className="row" style={{ flexShrink: 0 }}>
         <button className="secondary" style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => setEditing(true)}>Изм.</button>
@@ -59,7 +71,7 @@ function PlayerRow({ player, onChanged }: { player: BgbPlayer; onChanged: () => 
   );
 }
 
-function TeamCard({ team, onChanged }: { team: BgbTeam; onChanged: () => void }) {
+function TeamCard({ team, dotaPlayers, onChanged }: { team: BgbTeam; dotaPlayers: DotaOption[]; onChanged: () => void }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(team.name);
   const [logo, setLogo] = useState<string | null>(team.logo_url);
@@ -67,6 +79,7 @@ function TeamCard({ team, onChanged }: { team: BgbTeam; onChanged: () => void })
   const [nick, setNick] = useState('');
   const [role, setRole] = useState('');
   const [captain, setCaptain] = useState(false);
+  const [newDotaId, setNewDotaId] = useState('');
 
   async function save() {
     const data = await bgbApi('teams', 'PATCH', { id: team.id, name, logo_url: logo });
@@ -88,11 +101,12 @@ function TeamCard({ team, onChanged }: { team: BgbTeam; onChanged: () => void })
   async function addPlayer(e: React.FormEvent) {
     e.preventDefault();
     if (!nick.trim()) return;
-    const data = await bgbApi('players', 'POST', { team_id: team.id, nickname: nick, role, is_captain: captain });
+    const data = await bgbApi('players', 'POST', { team_id: team.id, nickname: nick, role, is_captain: captain, dota_player_id: newDotaId || null });
     if (!data.ok) return setError(data.error ?? 'Не удалось добавить');
     setNick('');
     setRole('');
     setCaptain(false);
+    setNewDotaId('');
     setError(null);
     onChanged();
   }
@@ -126,12 +140,13 @@ function TeamCard({ team, onChanged }: { team: BgbTeam; onChanged: () => void })
       )}
 
       <div className="stack" style={{ gap: 8, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
-        {team.players.map((p) => <PlayerRow key={`${p.id}${p.nickname}${p.role}${p.is_captain}`} player={p} onChanged={onChanged} />)}
+        {team.players.map((p) => <PlayerRow key={`${p.id}${p.nickname}${p.role}${p.is_captain}${p.dota_player_id}`} player={p} dotaPlayers={dotaPlayers} onChanged={onChanged} />)}
         {team.players.length === 0 && <p className="muted">Состав пока пуст.</p>}
         <form onSubmit={addPlayer} className="row" style={{ flexWrap: 'wrap' }}>
           <input value={nick} onChange={(e) => setNick(e.target.value)} placeholder="Ник игрока" style={{ flex: 1, minWidth: 130 }} />
           <input value={role} onChange={(e) => setRole(e.target.value)} placeholder="Роль (необязательно)" style={{ flex: 1, minWidth: 130 }} />
           <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={captain} onChange={(e) => setCaptain(e.target.checked)} style={{ width: 'auto' }} />Капитан</label>
+          <DotaSelect value={newDotaId} onChange={(v) => { setNewDotaId(v); if (v && !nick.trim()) setNick(dotaPlayers.find((d) => d.id === v)?.name ?? ''); }} options={dotaPlayers} />
           <button type="submit" disabled={!nick.trim()} style={{ padding: '8px 14px' }}>Добавить</button>
         </form>
       </div>
@@ -140,7 +155,19 @@ function TeamCard({ team, onChanged }: { team: BgbTeam; onChanged: () => void })
   );
 }
 
-export default function TeamsEditor({ tournamentId, teams, onChanged }: Props) {
+export default function TeamsEditor({ tournamentId, teams, dotaPlayers, onChanged }: Props) {
+  const [bulk, setBulk] = useState('');
+  const [showBulk, setShowBulk] = useState(false);
+  const [bulkMsg, setBulkMsg] = useState<{ text: string; error: boolean } | null>(null);
+
+  async function addBulk() {
+    const data = await bgbApi('bulk-teams', 'POST', { tournamentId, text: bulk });
+    if (!data.ok) return setBulkMsg({ text: data.error ?? 'Не удалось добавить', error: true });
+    setBulkMsg({ text: `Добавлено команд: ${data.teams}, игроков: ${data.players}`, error: false });
+    setBulk('');
+    onChanged();
+  }
+
   const [name, setName] = useState('');
   const [logo, setLogo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -169,7 +196,20 @@ export default function TeamsEditor({ tournamentId, teams, onChanged }: Props) {
         {error && <p className="error-text">{error}</p>}
         <button type="submit" disabled={busy || !name.trim()} style={{ alignSelf: 'flex-start' }}>Добавить команду</button>
       </form>
-      {teams.map((team) => <TeamCard key={`${team.id}${team.name}${team.logo_url}`} team={team} onChanged={onChanged} />)}
+      <div className="card stack" style={{ gap: 8 }}>
+        <button type="button" className="secondary" onClick={() => setShowBulk(!showBulk)} style={{ alignSelf: 'flex-start', padding: '6px 12px', fontSize: 12 }}>
+          {showBulk ? 'Скрыть быстрый ввод' : 'Быстро добавить список участников'}
+        </button>
+        {showBulk && (
+          <>
+            <textarea rows={6} value={bulk} onChange={(e) => setBulk(e.target.value)} placeholder={'Соло-участники — просто ники:\nEM_SOLENYA\nOrlando\nSpokijni\nMihanko\n\nКоманды:\nBeer Team | *Капитан, Игрок2, Игрок3'} style={{ fontFamily: 'monospace', fontSize: 13 }} />
+            <p className="muted" style={{ fontSize: 12 }}>Строка без «|» — соло-участник (команда из одного человека). Через «|» — состав через запятую, звёздочка перед ником — капитан. Логотипы добавляются потом.</p>
+            <button type="button" disabled={!bulk.trim()} onClick={addBulk} style={{ alignSelf: 'flex-start' }}>Добавить список</button>
+            {bulkMsg && <p className={bulkMsg.error ? 'error-text' : 'muted'}>{bulkMsg.text}</p>}
+          </>
+        )}
+      </div>
+      {teams.map((team) => <TeamCard key={`${team.id}${team.name}${team.logo_url}`} team={team} dotaPlayers={dotaPlayers} onChanged={onChanged} />)}
       {teams.length === 0 && <p className="muted">Команд пока нет.</p>}
     </div>
   );

@@ -112,10 +112,22 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
       }
 
       // победитель автоматически уходит в следующий матч сетки
-      const nextId = existing.next_match_id as string | null;
-      const slot = existing.next_slot as 'a' | 'b' | null;
-      if (nextId && slot && ('winner_id' in update)) {
-        await db.from('bgb_matches').update({ [slot === 'a' ? 'team_a_id' : 'team_b_id']: merged.winner_id }).eq('id', nextId);
+      if ('winner_id' in update) {
+        const nextId = existing.next_match_id as string | null;
+        const slot = existing.next_slot as 'a' | 'b' | null;
+        if (nextId && slot) {
+          await db.from('bgb_matches').update({ [slot === 'a' ? 'team_a_id' : 'team_b_id']: merged.winner_id }).eq('id', nextId);
+        }
+        // проигравший (если оба участника известны) уходит в нижнюю сетку
+        const loserNextId = existing.loser_next_match_id as string | null;
+        const loserSlot = existing.loser_next_slot as 'a' | 'b' | null;
+        if (loserNextId && loserSlot) {
+          const loserId =
+            merged.winner_id && merged.team_a_id && merged.team_b_id
+              ? merged.winner_id === merged.team_a_id ? merged.team_b_id : merged.team_a_id
+              : null;
+          await db.from('bgb_matches').update({ [loserSlot === 'a' ? 'team_a_id' : 'team_b_id']: loserId }).eq('id', loserNextId);
+        }
       }
       return json({ ok: true });
     }

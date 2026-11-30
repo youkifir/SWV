@@ -393,6 +393,55 @@ button.danger:hover {
   }
 }
 
+/* Админка: группы пунктов меню */
+.admin-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 16px;
+}
+
+.admin-nav-group-title {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding: 0 12px 6px;
+}
+
+.admin-nav-footer {
+  margin-top: auto;
+  padding-top: 24px;
+}
+
+@media (max-width: 720px) {
+  .admin-nav-group {
+    display: contents;
+  }
+
+  .admin-nav-group-title {
+    display: none;
+  }
+
+  .admin-nav-footer {
+    margin-top: 0;
+    padding-top: 0;
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .admin-nav-footer > a {
+    display: none;
+  }
+
+  .admin-nav-footer .row {
+    margin-top: 0 !important;
+  }
+}
+
 @media (max-width: 480px) {
   main {
     padding: 28px 16px !important;

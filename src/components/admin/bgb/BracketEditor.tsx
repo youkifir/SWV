@@ -78,7 +78,7 @@ function MatchRow({ match, teams, onChanged }: { match: BgbMatch; teams: BgbTeam
           {teamB && <option value={teamB.id}>{teamB.name}</option>}
         </select>
         <button className="danger" style={{ padding: '6px 12px', fontSize: 12 }} onClick={remove}>Удалить матч</button>
-        {match.next_match_id && <span className="muted" style={{ fontSize: 12 }}>победитель переходит дальше автоматически</span>}
+        {match.next_match_id && <span className="muted" style={{ fontSize: 12 }}>{match.loser_next_match_id ? 'победитель и проигравший переходят дальше сами' : 'победитель переходит дальше сам'}</span>}
       </div>
       {error && <p className="error-text">{error}</p>}
     </div>
@@ -89,6 +89,7 @@ function RoundBlock({ round, index, total, teams, tournamentId, allRounds, onCha
   round: BgbRound; index: number; total: number; teams: BgbTeam[]; tournamentId: string; allRounds: BgbRound[]; onChanged: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState(total <= 3);
 
   async function patch(body: Record<string, unknown>) {
     const data = await bgbApi('rounds', 'PATCH', { id: round.id, ...body });
@@ -132,12 +133,13 @@ function RoundBlock({ round, index, total, teams, tournamentId, allRounds, onCha
           style={{ flex: 1, minWidth: 150 }}
           onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== round.title && patch({ title: e.target.value })}
         />
+        <button className="secondary" style={{ padding: '6px 12px', fontSize: 12 }} onClick={() => setOpen(!open)}>{open ? 'Свернуть' : `Матчи (${round.matches.length})`}</button>
         <button className="secondary" disabled={index === 0} style={{ padding: '6px 10px' }} onClick={() => move(-1)} aria-label="Раньше">↑</button>
         <button className="secondary" disabled={index === total - 1} style={{ padding: '6px 10px' }} onClick={() => move(1)} aria-label="Позже">↓</button>
         <button className="danger" style={{ padding: '6px 12px', fontSize: 12 }} onClick={remove}>Удалить раунд</button>
       </div>
-      {round.matches.map((m) => <MatchRow key={m.id} match={m} teams={teams} onChanged={onChanged} />)}
-      <button className="secondary" style={{ alignSelf: 'flex-start', padding: '6px 12px', fontSize: 12 }} onClick={addMatch}>Добавить матч</button>
+      {open && round.matches.map((m) => <MatchRow key={m.id} match={m} teams={teams} onChanged={onChanged} />)}
+      {open && <button className="secondary" style={{ alignSelf: 'flex-start', padding: '6px 12px', fontSize: 12 }} onClick={addMatch}>Добавить матч</button>}
       {error && <p className="error-text">{error}</p>}
     </div>
   );
@@ -145,15 +147,16 @@ function RoundBlock({ round, index, total, teams, tournamentId, allRounds, onCha
 
 export default function BracketEditor({ tournamentId, rounds, teams, onChanged }: Props) {
   const [size, setSize] = useState(8);
+  const [format, setFormat] = useState<'single' | 'double'>('single');
   const [stage, setStage] = useState('Плей-офф');
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function generate() {
-    if (rounds.some((r) => r.stage === 'Плей-офф') && !confirm('Раунды стадии «Плей-офф» будут заменены новой сеткой. Продолжить?')) return;
+    if (rounds.some((r) => ['Плей-офф', 'Верхняя сетка', 'Нижняя сетка', 'Гранд-финал'].includes(r.stage)) && !confirm('Созданные ранее раунды сетки будут заменены новой сеткой. Продолжить?')) return;
     setBusy(true);
-    const data = await bgbApi('generate', 'POST', { tournamentId, size });
+    const data = await bgbApi('generate', 'POST', { tournamentId, size, format });
     setError(data.ok ? null : data.error ?? 'Не удалось создать сетку');
     setBusy(false);
     onChanged();
@@ -176,8 +179,20 @@ export default function BracketEditor({ tournamentId, rounds, teams, onChanged }
           а победители будут переходить дальше. Потом всё можно поправить вручную ниже.
         </p>
         <div className="row" style={{ flexWrap: 'wrap' }}>
+          <select
+            aria-label="Формат сетки"
+            value={format}
+            onChange={(e) => {
+              const next = e.target.value as 'single' | 'double';
+              setFormat(next);
+              if (next === 'double' && (size < 4 || size > 16)) setSize(8);
+            }}
+          >
+            <option value="single">Одна сетка (проигравший вылетает)</option>
+            <option value="double">Верхняя и нижняя сетка</option>
+          </select>
           <select aria-label="Размер сетки" value={size} onChange={(e) => setSize(Number(e.target.value))}>
-            {[2, 4, 8, 16, 32].map((n) => <option key={n} value={n}>Сетка на {n}</option>)}
+            {(format === 'double' ? [4, 8, 16] : [2, 4, 8, 16, 32]).map((n) => <option key={n} value={n}>На {n} участников</option>)}
           </select>
           <button disabled={busy} onClick={generate}>{busy ? 'Создаём…' : 'Создать сетку'}</button>
         </div>

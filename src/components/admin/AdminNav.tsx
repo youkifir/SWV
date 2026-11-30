@@ -5,17 +5,27 @@ import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import ThemeToggle from '@/components/ThemeToggle';
 
-const LINKS = [
-  { href: '/admin', label: 'Дашборд' },
-  { href: '/admin/nominations', label: 'Номинации: текущий сезон' },
-  { href: '/admin/archive', label: 'Номинации: прошлые года' },
-  { href: '/admin/codes', label: 'Коды' },
-  { href: '/admin/results', label: 'Результаты' },
-  { href: '/admin/votes', label: 'Кто как голосовал' },
-  { href: '/admin/seasons', label: 'Сезоны' },
-  { href: '/admin/iceberg', label: 'Айсберг' },
-  { href: '/admin/bgb', label: 'BGB турниры' },
-  { href: '/admin/dota', label: 'Dota 2' },
+const GROUPS: { title: string | null; links: { href: string; label: string }[] }[] = [
+  { title: null, links: [{ href: '/admin', label: 'Дашборд' }] },
+  {
+    title: 'SWAG Awards',
+    links: [
+      { href: '/admin/nominations', label: 'Текущий сезон' },
+      { href: '/admin/archive', label: 'Прошлые года' },
+      { href: '/admin/codes', label: 'Коды голосующих' },
+      { href: '/admin/votes', label: 'Кто как голосовал' },
+      { href: '/admin/results', label: 'Результаты' },
+      { href: '/admin/seasons', label: 'Сезоны' },
+    ],
+  },
+  { title: 'Турниры', links: [{ href: '/admin/bgb', label: 'BGB Cup' }] },
+  {
+    title: 'Контент',
+    links: [
+      { href: '/admin/iceberg', label: 'Айсберг' },
+      { href: '/admin/dota', label: 'Dota 2' },
+    ],
+  },
 ];
 
 export default function AdminNav() {
@@ -27,6 +37,8 @@ export default function AdminNav() {
     router.push('/admin/login');
   }
 
+  const isActive = (href: string) => (href === '/admin' ? pathname === href : pathname === href || pathname.startsWith(`${href}/`));
+
   return (
     <nav className="admin-nav">
       <div className="row admin-nav-brand" style={{ gap: 8 }}>
@@ -34,29 +46,40 @@ export default function AdminNav() {
         <span className="pill accent">SWV Admin</span>
       </div>
 
-      {LINKS.map((link) => {
-        const active = pathname === link.href;
-        return (
-          <Link
-            key={link.href}
-            href={link.href}
-            style={{
-              padding: '10px 12px',
-              borderRadius: 8,
-              textDecoration: 'none',
-              color: active ? 'var(--text)' : 'var(--text-muted)',
-              background: active ? 'var(--surface-raised)' : 'transparent',
-              fontWeight: active ? 500 : 400,
-            }}
-          >
-            {link.label}
-          </Link>
-        );
-      })}
+      {GROUPS.map((group, gi) => (
+        <div key={gi} className="admin-nav-group">
+          {group.title && <p className="admin-nav-group-title">{group.title}</p>}
+          {group.links.map((link) => {
+            const active = isActive(link.href);
+            return (
+              <Link
+                key={link.href}
+                href={link.href}
+                aria-current={active ? 'page' : undefined}
+                style={{
+                  padding: '9px 12px',
+                  borderRadius: 8,
+                  textDecoration: 'none',
+                  fontSize: 14,
+                  color: active ? 'var(--accent-strong)' : 'var(--text-muted)',
+                  background: active ? 'var(--surface-raised)' : 'transparent',
+                  borderLeft: `2px solid ${active ? 'var(--accent)' : 'transparent'}`,
+                  fontWeight: active ? 600 : 400,
+                }}
+              >
+                {link.label}
+              </Link>
+            );
+          })}
+        </div>
+      ))}
 
-      <div className="row" style={{ marginTop: 24 }}>
-        <ThemeToggle />
-        <button className="secondary" onClick={handleLogout}>Выйти</button>
+      <div className="admin-nav-footer">
+        <Link href="/" target="_blank" className="muted" style={{ fontSize: 13, textDecoration: 'underline' }}>Открыть сайт</Link>
+        <div className="row" style={{ marginTop: 12 }}>
+          <ThemeToggle />
+          <button className="secondary" onClick={handleLogout}>Выйти</button>
+        </div>
       </div>
     </nav>
   );

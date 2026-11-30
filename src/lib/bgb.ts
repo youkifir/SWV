@@ -123,7 +123,7 @@ export const RESOURCES: Record<string, Resource> = {
     table: 'bgb_players',
     parents: { team_id: uuid },
     required: ['nickname'],
-    fields: { nickname: str('Ник', 60), role: optStr('Роль', 40), is_captain: bool, sort_order: int('Порядок', 0, 9999) },
+    fields: { nickname: str('Ник', 60), role: optStr('Роль', 40), is_captain: bool, sort_order: int('Порядок', 0, 9999), dota_player_id: optUuid },
     autoOrder: { column: 'sort_order', scope: 'team_id' },
   },
   rounds: {

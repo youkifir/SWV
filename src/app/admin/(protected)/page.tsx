@@ -30,6 +30,9 @@ export default async function AdminDashboardPage() {
     codesUsed = usedCount ?? 0;
   }
 
+  const { count: bgbCount } = await supabase.from('bgb_tournaments').select('*', { count: 'exact', head: true });
+  const { count: bgbDrafts } = await supabase.from('bgb_tournaments').select('*', { count: 'exact', head: true }).eq('is_published', false);
+
   return (
     <div className="stack" style={{ gap: 28 }}>
       <div>
@@ -53,12 +56,25 @@ export default async function AdminDashboardPage() {
         </div>
       )}
 
-      <div className="card">
-        <h2 style={{ fontSize: 18, marginBottom: 12 }}>Быстрые действия</h2>
+      <div className="row" style={{ gap: 16 }}>
+        <StatsCard label="Турниров BGB" value={bgbCount ?? 0} />
+        <StatsCard label="Черновиков BGB" value={bgbDrafts ?? 0} />
+      </div>
+
+      <div className="card stack">
+        <h2 style={{ fontSize: 18 }}>Быстрые действия</h2>
+        <p className="muted" style={{ fontSize: 12, letterSpacing: '0.12em', textTransform: 'uppercase' }}>SWAG Awards</p>
         <div className="row" style={{ flexWrap: 'wrap' }}>
-          <Link href="/admin/nominations"><button className="secondary">Номинации и номинанты</button></Link>
+          <Link href="/admin/nominations"><button className="secondary">Номинации текущего сезона</button></Link>
+          <Link href="/admin/archive"><button className="secondary">Прошлые года</button></Link>
           <Link href="/admin/codes"><button className="secondary">Коды голосующих</button></Link>
-          <Link href="/admin/seasons"><button className="secondary">Управление сезонами</button></Link>
+          <Link href="/admin/seasons"><button className="secondary">Сезоны</button></Link>
+        </div>
+        <p className="muted" style={{ fontSize: 12, letterSpacing: '0.12em', textTransform: 'uppercase' }}>Турниры и контент</p>
+        <div className="row" style={{ flexWrap: 'wrap' }}>
+          <Link href="/admin/bgb"><button className="secondary">BGB Cup</button></Link>
+          <Link href="/admin/iceberg"><button className="secondary">Айсберг</button></Link>
+          <Link href="/admin/dota"><button className="secondary">Dota 2</button></Link>
         </div>
       </div>
     </div>

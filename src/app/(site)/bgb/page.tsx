@@ -5,7 +5,9 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Icon, { PlaceBadge } from '@/components/Icon';
 import Bracket from '@/components/bgb/Bracket';
 import TeamLogo from '@/components/bgb/TeamLogo';
-import { BGB_STATUS_LABEL, type BgbFull, type BgbListItem } from '@/lib/bgbTypes';
+import TeamModal from '@/components/bgb/TeamModal';
+import { formatRank } from '@/components/bgb/rank';
+import { BGB_STATUS_LABEL, type BgbFull, type BgbListItem, type BgbTeam } from '@/lib/bgbTypes';
 
 function formatDate(date: string | null) {
   if (!date) return null;
@@ -19,6 +21,7 @@ function BgbContent() {
   const [listLoading, setListLoading] = useState(true);
   const [full, setFull] = useState<BgbFull | null>(null);
   const [loading, setLoading] = useState(false);
+  const [openTeamId, setOpenTeamId] = useState<string | null>(null);
 
   useEffect(() => {
     async function loadList() {
@@ -62,6 +65,7 @@ function BgbContent() {
 
   const t = full?.tournament;
   const winnerTeam = full?.teams.find((x) => x.place === 1);
+  const openTeam: BgbTeam | null = full?.teams.find((x) => x.id === openTeamId) ?? null;
 
   return (
     <main style={{ minHeight: '100vh', padding: '48px 24px 96px', maxWidth: 1100, margin: '0 auto' }}>
@@ -147,10 +151,19 @@ function BgbContent() {
               {/* Команды */}
               {full.teams.length > 0 && (
                 <section>
-                  <h2 style={{ fontSize: 28, marginBottom: 20 }}>Команды</h2>
+                  <h2 style={{ fontSize: 28, marginBottom: 6 }}>Команды</h2>
+                  <p className="muted" style={{ fontSize: 13, marginBottom: 20 }}>Нажмите на команду, чтобы увидеть состав и ранги игроков Dota 2.</p>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 20 }}>
                     {full.teams.map((team) => (
-                      <div key={team.id} className="card stack" style={{ gap: 14 }}>
+                      <div
+                        key={team.id}
+                        className="card card-link stack"
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => setOpenTeamId(team.id)}
+                        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setOpenTeamId(team.id))}
+                        style={{ gap: 14, cursor: 'pointer' }}
+                      >
                         <div className="row" style={{ gap: 12 }}>
                           <TeamLogo name={team.name} url={team.logo_url} size={52} />
                           <div style={{ minWidth: 0 }}>
@@ -171,7 +184,11 @@ function BgbContent() {
                                   {p.is_captain && <span style={{ color: 'var(--accent)' }} title="Капитан"><Icon name="star" size={13} /></span>}
                                   <span style={{ overflowWrap: 'anywhere' }}>{p.nickname}</span>
                                 </span>
-                                {p.role && <span className="muted" style={{ fontSize: 12, flexShrink: 0 }}>{p.role}</span>}
+                                {formatRank(p.dota) ? (
+                                  <span className="pill accent" style={{ flexShrink: 0, fontSize: 11 }}>{formatRank(p.dota)}</span>
+                                ) : (
+                                  p.role && <span className="muted" style={{ fontSize: 12, flexShrink: 0 }}>{p.role}</span>
+                                )}
                               </li>
                             ))}
                           </ul>
@@ -185,6 +202,7 @@ function BgbContent() {
           )}
         </>
       )}
+      {openTeam && <TeamModal team={openTeam} onClose={() => setOpenTeamId(null)} />}
     </main>
   );
 }

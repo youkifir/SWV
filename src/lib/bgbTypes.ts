@@ -20,6 +20,17 @@ export type BgbTournament = {
   created_at: string;
 };
 
+// Данные ранга Dota 2 игрока (из OpenDota). MMR Valve не публикует — доступна медаль и место в лидерборде.
+export type BgbDotaInfo = {
+  steamAccountId: number;
+  personaName: string | null;
+  avatarUrl: string | null;
+  medal: string | null;
+  stars: number;
+  isImmortal: boolean;
+  leaderboardRank: number | null;
+};
+
 export type BgbPlayer = {
   id: string;
   team_id: string;
@@ -27,6 +38,8 @@ export type BgbPlayer = {
   role: string | null;
   is_captain: boolean;
   sort_order: number;
+  dota_player_id: string | null;
+  dota?: BgbDotaInfo | null; // заполняется только в публичном API
 };
 
 export type BgbTeam = {
@@ -54,6 +67,8 @@ export type BgbMatch = {
   note: string | null;
   next_match_id: string | null;
   next_slot: 'a' | 'b' | null;
+  loser_next_match_id: string | null;
+  loser_next_slot: 'a' | 'b' | null;
 };
 
 export type BgbRound = {
@@ -68,3 +83,6 @@ export type BgbRound = {
 export type BgbFull = { tournament: BgbTournament; teams: BgbTeam[]; rounds: BgbRound[] };
 
 export type BgbListItem = BgbTournament & { winner: { name: string; logo_url: string | null } | null };
+
+// Игрок из таблицы Dota — для привязки к участнику турнира в админке
+export type DotaOption = { id: string; name: string; steam_account_id: number };
