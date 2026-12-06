@@ -18,7 +18,7 @@ type Src = { t: string } | { w: string } | { l: string }; // команда | п
 // Строит сетку на любое число команд. Все команды играют первый раунд; если участников
 // нечётное число, одна команда проходит дальше без матча. Нижняя сетка строится так же:
 // проигравшие верхней сетки «падают» в неё, нечётные остатки тоже проходят без матча.
-export function buildBracket(teamIds: string[], double: boolean): Spec[] {
+function buildBracket(teamIds: string[], double: boolean): Spec[] {
   const specs: Spec[] = [];
   const byKey = new Map<string, Spec>();
   let counter = 0;
