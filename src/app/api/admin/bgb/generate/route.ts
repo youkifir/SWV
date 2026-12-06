@@ -13,94 +13,92 @@ type Spec = {
 const OWN_STAGES = ['Плей-офф', 'Верхняя сетка', 'Нижняя сетка', 'Гранд-финал'];
 const slotOf = (i: number): Slot => (i % 2 === 0 ? 'a' : 'b');
 
-function singleTitle(teamsLeft: number) {
-  return teamsLeft === 2 ? 'Финал' : teamsLeft === 4 ? 'Полуфинал' : teamsLeft === 8 ? '1/4 финала' : teamsLeft === 16 ? '1/8 финала' : '1/16 финала';
-}
+type Src = { t: string } | { w: string } | { l: string }; // команда | победитель матча | проигравший матча
 
-function buildSingle(size: number, teams: string[]): Spec[] {
-  const k = Math.log2(size);
+// Строит сетку на любое число команд. Все команды играют первый раунд; если участников
+// нечётное число, одна команда проходит дальше без матча. Нижняя сетка строится так же:
+// проигравшие верхней сетки «падают» в неё, нечётные остатки тоже проходят без матча.
+export function buildBracket(teamIds: string[], double: boolean): Spec[] {
   const specs: Spec[] = [];
-  for (let r = 0; r < k; r++) {
-    const count = size / 2 ** (r + 1);
-    for (let i = 0; i < count; i++) {
-      specs.push({
-        key: `R${r}-${i}`, stage: 'Плей-офф', title: singleTitle(size / 2 ** r), order: r, pos: i,
-        teams: r === 0 ? [teams[2 * i] ?? null, teams[2 * i + 1] ?? null] : undefined,
-        win: r < k - 1 ? { key: `R${r + 1}-${Math.floor(i / 2)}`, slot: slotOf(i) } : undefined,
-      });
-    }
+  const byKey = new Map<string, Spec>();
+  let counter = 0;
+  let order = 0;
+
+  const attach = (src: Src, spec: Spec, side: 0 | 1) => {
+    const slot: Slot = side === 0 ? 'a' : 'b';
+    if ('t' in src) spec.teams![side] = src.t;
+    else if ('w' in src) byKey.get(src.w)!.win = { key: spec.key, slot };
+    else byKey.get(src.l)!.lose = { key: spec.key, slot };
+  };
+  const create = (stage: string, ord: number, pos: number, a: Src, b: Src): Spec => {
+    const spec: Spec = { key: `M${counter++}`, stage, title: '', order: ord, pos, teams: [null, null] };
+    specs.push(spec);
+    byKey.set(spec.key, spec);
+    attach(a, spec, 0);
+    attach(b, spec, 1);
+    return spec;
+  };
+  // раунд: соседние источники играют друг с другом, нечётный остаток проходит дальше
+  const pairRound = (sources: Src[], stage: string): { matches: Spec[]; next: Src[] } => {
+    const ord = order++;
+    const matches: Spec[] = [];
+    for (let i = 0; i + 1 < sources.length; i += 2) matches.push(create(stage, ord, i / 2, sources[i], sources[i + 1]));
+    const next: Src[] = matches.map((m) => ({ w: m.key }));
+    if (sources.length % 2 === 1) next.push(sources[sources.length - 1]);
+    return { matches, next };
+  };
+
+  const upperStage = double ? 'Верхняя сетка' : 'Плей-офф';
+  let S: Src[] = teamIds.map((t) => ({ t }));
+  const upperRounds: Spec[][] = [];
+  while (S.length > 1) {
+    const { matches, next } = pairRound(S, upperStage);
+    upperRounds.push(matches);
+    S = next;
   }
+  upperRounds.forEach((ms, i) => {
+    const fromEnd = upperRounds.length - 1 - i;
+    const title = double
+      ? fromEnd === 0 ? 'Финал верхней сетки' : fromEnd === 1 ? 'Полуфинал верхней сетки' : `Верхняя сетка — раунд ${i + 1}`
+      : fromEnd === 0 ? 'Финал' : fromEnd === 1 ? 'Полуфинал' : `Раунд ${i + 1}`;
+    ms.forEach((m) => (m.title = title));
+  });
+  if (!double) return specs;
+
+  // Нижняя сетка
+  let LS: Src[] = [];
+  const lowerRounds: Spec[][] = [];
+  const internal = () => {
+    const { matches, next } = pairRound(LS, 'Нижняя сетка');
+    lowerRounds.push(matches);
+    LS = next;
+  };
+  for (const ms of upperRounds) {
+    const losers: Src[] = ms.map((m) => ({ l: m.key })).reverse(); // разворот снижает риск повторных пар
+    while (LS.length > losers.length) internal();
+    const pairs = Math.min(LS.length, losers.length);
+    if (pairs === 0) {
+      LS = losers;
+      continue;
+    }
+    const ord = order++;
+    const drop: Spec[] = [];
+    for (let i = 0; i < pairs; i++) drop.push(create('Нижняя сетка', ord, i, LS[i], losers[i]));
+    lowerRounds.push(drop);
+    LS = [...drop.map((m): Src => ({ w: m.key })), ...LS.slice(pairs), ...losers.slice(pairs)];
+  }
+  while (LS.length > 1) internal();
+  lowerRounds.forEach((ms, i) => {
+    const title = i === lowerRounds.length - 1 ? 'Финал нижней сетки' : `Нижняя сетка — раунд ${i + 1}`;
+    ms.forEach((m) => (m.title = title));
+  });
+
+  const gf = create('Гранд-финал', order++, 0, S[0], LS[0]);
+  gf.title = 'Гранд-финал';
   return specs;
 }
 
-// Двойная сетка: верхняя (проигравший вылетает вниз), нижняя (проигрыш = вылет) и гранд-финал.
-function buildDouble(size: number, teams: string[]): Spec[] {
-  const k = Math.log2(size);
-  const specs = new Map<string, Spec>();
-  const add = (s: Spec) => specs.set(s.key, s);
-  let order = 0;
-
-  // Верхняя сетка
-  for (let u = 1; u <= k; u++) {
-    const title = u === k ? 'Финал верхней сетки' : u === k - 1 ? 'Полуфинал верхней сетки' : `Верхняя сетка — раунд ${u}`;
-    const count = size / 2 ** u;
-    for (let i = 0; i < count; i++) {
-      add({
-        key: `U${u}-${i}`, stage: 'Верхняя сетка', title, order, pos: i,
-        teams: u === 1 ? [teams[2 * i] ?? null, teams[2 * i + 1] ?? null] : undefined,
-        win: u < k ? { key: `U${u + 1}-${Math.floor(i / 2)}`, slot: slotOf(i) } : { key: 'GF-0', slot: 'a' },
-      });
-    }
-    order++;
-  }
-
-  // Нижняя сетка: сначала раунд из проигравших 1-го раунда верхней сетки
-  const lowerRounds: { no: number; count: number }[] = [];
-  let lowerNo = 1;
-  const lowerCount1 = size / 4;
-  lowerRounds.push({ no: lowerNo, count: lowerCount1 });
-  for (let i = 0; i < lowerCount1; i++) {
-    add({ key: `L${lowerNo}-${i}`, stage: 'Нижняя сетка', title: '', order: 0, pos: i });
-    specs.get(`U1-${2 * i}`)!.lose = { key: `L${lowerNo}-${i}`, slot: 'a' };
-    specs.get(`U1-${2 * i + 1}`)!.lose = { key: `L${lowerNo}-${i}`, slot: 'b' };
-  }
-  for (let j = 2; j <= k; j++) {
-    // раунд «догоняющих»: победители нижней сетки против вылетевших из верхней
-    lowerNo++;
-    const count = size / 2 ** j;
-    lowerRounds.push({ no: lowerNo, count });
-    for (let i = 0; i < count; i++) {
-      add({ key: `L${lowerNo}-${i}`, stage: 'Нижняя сетка', title: '', order: 0, pos: i });
-      specs.get(`L${lowerNo - 1}-${i}`)!.win = { key: `L${lowerNo}-${i}`, slot: 'a' };
-      specs.get(`U${j}-${i}`)!.lose = { key: `L${lowerNo}-${i}`, slot: 'b' };
-    }
-    if (j < k) {
-      lowerNo++;
-      const c2 = size / 2 ** (j + 1);
-      lowerRounds.push({ no: lowerNo, count: c2 });
-      for (let i = 0; i < c2; i++) {
-        add({ key: `L${lowerNo}-${i}`, stage: 'Нижняя сетка', title: '', order: 0, pos: i });
-        specs.get(`L${lowerNo - 1}-${2 * i}`)!.win = { key: `L${lowerNo}-${i}`, slot: 'a' };
-        specs.get(`L${lowerNo - 1}-${2 * i + 1}`)!.win = { key: `L${lowerNo}-${i}`, slot: 'b' };
-      }
-    }
-  }
-  specs.get(`L${lowerNo}-0`)!.win = { key: 'GF-0', slot: 'b' };
-  for (const lr of lowerRounds) {
-    const title = lr.no === lowerNo ? 'Финал нижней сетки' : `Нижняя сетка — раунд ${lr.no}`;
-    for (let i = 0; i < lr.count; i++) {
-      const s = specs.get(`L${lr.no}-${i}`)!;
-      s.title = title;
-      s.order = order;
-    }
-    order++;
-  }
-
-  add({ key: 'GF-0', stage: 'Гранд-финал', title: 'Гранд-финал', order, pos: 0 });
-  return [...specs.values()];
-}
-
-// POST { tournamentId, size, format: 'single' | 'double' }
+// POST { tournamentId, size (2–32; для двойной от 3), format: 'single' | 'double' }
 // Создаёт сетку и связывает матчи: победитель (и проигравший в двойной сетке)
 // автоматически переходят дальше. Заменяет прежние раунды, созданные генератором.
 export async function POST(req: NextRequest) {
@@ -109,12 +107,9 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const size = Number(body?.size);
   const format = body?.format === 'double' ? 'double' : 'single';
-  const allowed = format === 'double' ? [4, 8, 16] : [2, 4, 8, 16, 32];
-  if (!body || !isUuid(body.tournamentId) || !allowed.includes(size)) {
-    return NextResponse.json(
-      { ok: false, error: `Размер сетки: ${allowed.join(', ')}` },
-      { status: 400 }
-    );
+  const minSize = format === 'double' ? 3 : 2;
+  if (!body || !isUuid(body.tournamentId) || !Number.isInteger(size) || size < minSize || size > 32) {
+    return NextResponse.json({ ok: false, error: `Число участников: от ${minSize} до 32` }, { status: 400 });
   }
   const tournamentId: string = body.tournamentId;
   const db = createServerClient();
@@ -129,7 +124,7 @@ export async function POST(req: NextRequest) {
     .from('bgb_rounds').select('sort_order').eq('tournament_id', tournamentId).order('sort_order', { ascending: false }).limit(1).maybeSingle();
   const baseOrder = lastRound ? (lastRound.sort_order as number) + 1 : 0;
 
-  const specs = format === 'double' ? buildDouble(size, teamIds) : buildSingle(size, teamIds);
+  const specs = buildBracket(teamIds.slice(0, size), format === 'double');
   const createdRoundIds: string[] = [];
 
   try {

@@ -6,7 +6,7 @@ import type { BgbMatch, BgbRound, BgbTeam } from '@/lib/bgbTypes';
 
 type Props = { tournamentId: string; rounds: BgbRound[]; teams: BgbTeam[]; onChanged: () => void };
 
-function MatchRow({ match, teams, onChanged }: { match: BgbMatch; teams: BgbTeam[]; onChanged: () => void }) {
+function MatchRow({ match, teams, targets, onChanged }: { match: BgbMatch; teams: BgbTeam[]; targets: { id: string; label: string }[]; onChanged: () => void }) {
   const [error, setError] = useState<string | null>(null);
 
   async function commit(patch: Record<string, unknown>) {
@@ -80,6 +80,32 @@ function MatchRow({ match, teams, onChanged }: { match: BgbMatch; teams: BgbTeam
         <button className="danger" style={{ padding: '6px 12px', fontSize: 12 }} onClick={remove}>Удалить матч</button>
         {match.next_match_id && <span className="muted" style={{ fontSize: 12 }}>{match.loser_next_match_id ? 'победитель и проигравший переходят дальше сами' : 'победитель переходит дальше сам'}</span>}
       </div>
+      <details>
+        <summary className="muted" style={{ cursor: 'pointer', fontSize: 13 }}>Связи: куда идут команды</summary>
+        <div className="stack" style={{ gap: 8, marginTop: 8 }}>
+          {([['Победитель идёт в', 'next_match_id', 'next_slot'], ['Проигравший идёт в', 'loser_next_match_id', 'loser_next_slot']] as const).map(([label, idKey, slotKey]) => {
+            const current = match[idKey] && match[slotKey] ? `${match[idKey]}:${match[slotKey]}` : '';
+            return (
+              <label key={idKey} className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+                <span style={{ minWidth: 140 }}>{label}</span>
+                <select
+                  value={current}
+                  style={{ flex: 1, minWidth: 220 }}
+                  onChange={(e) => {
+                    const [id, slot] = e.target.value.split(':');
+                    commit(e.target.value ? { [idKey]: id, [slotKey]: slot } : { [idKey]: null, [slotKey]: null });
+                  }}
+                >
+                  <option value="">никуда</option>
+                  {targets.flatMap((t) => (['a', 'b'] as const).map((sl) => (
+                    <option key={`${t.id}${sl}`} value={`${t.id}:${sl}`}>{t.label} — сторона {sl === 'a' ? 'A' : 'B'}</option>
+                  )))}
+                </select>
+              </label>
+            );
+          })}
+        </div>
+      </details>
       {error && <p className="error-text">{error}</p>}
     </div>
   );
@@ -88,6 +114,7 @@ function MatchRow({ match, teams, onChanged }: { match: BgbMatch; teams: BgbTeam
 function RoundBlock({ round, index, total, teams, tournamentId, allRounds, onChanged }: {
   round: BgbRound; index: number; total: number; teams: BgbTeam[]; tournamentId: string; allRounds: BgbRound[]; onChanged: () => void;
 }) {
+  const targets = allRounds.flatMap((r) => r.matches.map((m) => ({ id: m.id, label: `${r.title} · матч ${m.position + 1}` })));
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(total <= 3);
 
@@ -138,7 +165,7 @@ function RoundBlock({ round, index, total, teams, tournamentId, allRounds, onCha
         <button className="secondary" disabled={index === total - 1} style={{ padding: '6px 10px' }} onClick={() => move(1)} aria-label="Позже">↓</button>
         <button className="danger" style={{ padding: '6px 12px', fontSize: 12 }} onClick={remove}>Удалить раунд</button>
       </div>
-      {open && round.matches.map((m) => <MatchRow key={m.id} match={m} teams={teams} onChanged={onChanged} />)}
+      {open && round.matches.map((m) => <MatchRow key={m.id} match={m} teams={teams} targets={targets.filter((t) => t.id !== m.id)} onChanged={onChanged} />)}
       {open && <button className="secondary" style={{ alignSelf: 'flex-start', padding: '6px 12px', fontSize: 12 }} onClick={addMatch}>Добавить матч</button>}
       {error && <p className="error-text">{error}</p>}
     </div>
@@ -146,7 +173,7 @@ function RoundBlock({ round, index, total, teams, tournamentId, allRounds, onCha
 }
 
 export default function BracketEditor({ tournamentId, rounds, teams, onChanged }: Props) {
-  const [size, setSize] = useState(8);
+  const [size, setSize] = useState(Math.max(3, Math.min(32, teams.length || 8)));
   const [format, setFormat] = useState<'single' | 'double'>('single');
   const [stage, setStage] = useState('Плей-офф');
   const [title, setTitle] = useState('');
@@ -175,25 +202,19 @@ export default function BracketEditor({ tournamentId, rounds, teams, onChanged }
       <h2 style={{ fontSize: 20 }}>Турнирная сетка</h2>
       <div className="card stack" style={{ gap: 10 }}>
         <p className="muted">
-          Быстрый старт: создайте сетку на нужное число команд — раунды и матчи появятся сами, команды расставятся по порядку,
-          а победители будут переходить дальше. Потом всё можно поправить вручную ниже.
+          Быстрый старт: укажите число участников (любое, например 10) — раунды и матчи появятся сами, команды расставятся по порядку,
+          а победители и проигравшие будут переходить дальше. При нечётном числе одна команда проходит раунд без матча.
+          Команд в турнире сейчас: {teams.length}. Потом всё можно поправить вручную ниже, включая связи матчей.
         </p>
         <div className="row" style={{ flexWrap: 'wrap' }}>
-          <select
-            aria-label="Формат сетки"
-            value={format}
-            onChange={(e) => {
-              const next = e.target.value as 'single' | 'double';
-              setFormat(next);
-              if (next === 'double' && (size < 4 || size > 16)) setSize(8);
-            }}
-          >
+          <select aria-label="Формат сетки" value={format} onChange={(e) => setFormat(e.target.value as 'single' | 'double')}>
             <option value="single">Одна сетка (проигравший вылетает)</option>
             <option value="double">Верхняя и нижняя сетка</option>
           </select>
-          <select aria-label="Размер сетки" value={size} onChange={(e) => setSize(Number(e.target.value))}>
-            {(format === 'double' ? [4, 8, 16] : [2, 4, 8, 16, 32]).map((n) => <option key={n} value={n}>На {n} участников</option>)}
-          </select>
+          <label className="row" style={{ gap: 8 }}>
+            Участников
+            <input type="number" min={format === 'double' ? 3 : 2} max={32} value={size} onChange={(e) => setSize(Number(e.target.value))} style={{ width: 80 }} />
+          </label>
           <button disabled={busy} onClick={generate}>{busy ? 'Создаём…' : 'Создать сетку'}</button>
         </div>
         <form onSubmit={addRound} className="row" style={{ flexWrap: 'wrap', paddingTop: 10, borderTop: '1px solid var(--border)' }}>

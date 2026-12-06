@@ -72,6 +72,11 @@ const optInt = (label: string, min: number, max: number): V => (v) => {
   return int(label, min, max)(v);
 };
 const bool: V = (v) => Boolean(v);
+const optSlot: V = (v) => {
+  if (v === null || v === undefined || v === '') return null;
+  if (v !== 'a' && v !== 'b') throw new Error('Сторона матча: A или B');
+  return v;
+};
 const oneOf = (label: string, list: string[]): V => (v) => {
   if (typeof v !== 'string' || !list.includes(v)) throw new Error(`${label}: недопустимое значение`);
   return v;
@@ -147,6 +152,10 @@ export const RESOURCES: Record<string, Resource> = {
       score_b: optInt('Счёт', 0, 999),
       winner_id: optUuid,
       note: optStr('Заметка', 100),
+      next_match_id: optUuid,
+      next_slot: optSlot,
+      loser_next_match_id: optUuid,
+      loser_next_slot: optSlot,
     },
     autoOrder: { column: 'position', scope: 'round_id' },
   },
