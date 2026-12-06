@@ -30,7 +30,10 @@ function MatchRow({ match, teams, targets, onChanged }: { match: BgbMatch; teams
   );
   const score = (side: 'a' | 'b') => {
     const current = side === 'a' ? match.score_a : match.score_b;
+    const field = side === 'a' ? 'score_a' : 'score_b';
     return (
+      <span className="row" style={{ gap: 4 }}>
+      <button type="button" className="secondary" aria-label="Минус один" disabled={!current} style={{ padding: '4px 8px', fontSize: 12 }} onClick={() => commit({ [field]: Math.max(0, (current ?? 0) - 1) })}>−</button>
       <input
         type="number"
         min={0}
@@ -43,6 +46,8 @@ function MatchRow({ match, teams, targets, onChanged }: { match: BgbMatch; teams
           if (next !== current) commit(side === 'a' ? { score_a: next } : { score_b: next });
         }}
       />
+      <button type="button" className="secondary" aria-label="Плюс один" style={{ padding: '4px 8px', fontSize: 12 }} onClick={() => commit({ [field]: (current ?? 0) + 1 })}>+1</button>
+      </span>
     );
   };
   const text = (field: 'label_a' | 'label_b' | 'note', placeholder: string) => (
@@ -72,8 +77,17 @@ function MatchRow({ match, teams, targets, onChanged }: { match: BgbMatch; teams
         {text('note', 'Заметка: время, формат bo3…')}
       </div>
       <div className="row" style={{ flexWrap: 'wrap' }}>
+        <span className={match.status === 'live' ? 'live-badge' : 'pill'}>
+          {match.status === 'live' ? 'LIVE — идёт' : match.status === 'finished' ? 'Завершён' : 'Не начался'}
+        </span>
+        {match.status === 'scheduled' && <button style={{ padding: '6px 12px', fontSize: 12 }} onClick={() => commit({ status: 'live' })}>Начать матч</button>}
+        {match.status === 'live' && <button style={{ padding: '6px 12px', fontSize: 12 }} onClick={() => commit({ status: 'finished' })}>Завершить матч</button>}
+        {match.status === 'finished' && <button className="secondary" style={{ padding: '6px 12px', fontSize: 12 }} onClick={() => commit({ status: 'live' })}>Вернуть в игру</button>}
+        {match.status !== 'scheduled' && <button className="secondary" style={{ padding: '6px 12px', fontSize: 12 }} onClick={() => commit({ status: 'scheduled', score_a: null, score_b: null })}>Сбросить</button>}
+      </div>
+      <div className="row" style={{ flexWrap: 'wrap' }}>
         <select aria-label="Победитель" value={match.winner_id ?? ''} onChange={(e) => commit({ winner_id: e.target.value || null })}>
-          <option value="">Победитель: по счёту / не определён</option>
+          <option value="">Победитель выбирается кнопкой «Завершить матч»</option>
           {teamA && <option value={teamA.id}>{teamA.name}</option>}
           {teamB && <option value={teamB.id}>{teamB.name}</option>}
         </select>

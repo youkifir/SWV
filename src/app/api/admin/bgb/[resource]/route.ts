@@ -90,8 +90,46 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
       if (!existing) return json({ ok: false, error: 'Матч не найден' }, 404);
       const merged = { ...existing, ...update } as Row & {
         team_a_id: string | null; team_b_id: string | null; score_a: number | null; score_b: number | null; winner_id: string | null;
+        status: 'scheduled' | 'live' | 'finished';
         next_match_id: string | null; next_slot: 'a' | 'b' | null; loser_next_match_id: string | null; loser_next_slot: 'a' | 'b' | null;
       };
+
+      // победитель по счёту (только если счёт разный и обе команды известны)
+      const winnerByScore = () =>
+        merged.score_a !== null && merged.score_b !== null && merged.score_a !== merged.score_b && merged.team_a_id && merged.team_b_id
+          ? merged.score_a > merged.score_b ? merged.team_a_id : merged.team_b_id
+          : null;
+      const explicitWinner = 'winner_id' in update;
+      const scoreChanged = 'score_a' in update || 'score_b' in update;
+
+      if (!explicitWinner && !('status' in update) && scoreChanged && merged.status === 'scheduled') {
+        // ввели счёт — матч идёт; победитель определяется только кнопкой «Завершить матч»
+        update.status = merged.status = 'live';
+      }
+      if ('status' in update) {
+        if (update.status === 'finished') {
+          if (!explicitWinner) {
+            const w = winnerByScore();
+            if (!w) return json({ ok: false, error: 'Счёт равный или не введён — выберите победителя вручную' }, 400);
+            update.winner_id = merged.winner_id = w;
+          }
+          if (!merged.winner_id) return json({ ok: false, error: 'Выберите победителя' }, 400);
+        } else {
+          update.winner_id = merged.winner_id = null;
+        }
+      } else if (explicitWinner) {
+        update.status = merged.status = merged.winner_id ? 'finished' : merged.score_a !== null || merged.score_b !== null ? 'live' : 'scheduled';
+      } else if (merged.status === 'finished' && scoreChanged) {
+        // поправили счёт у завершённого матча — победитель пересчитывается
+        const w = winnerByScore();
+        if (w) update.winner_id = merged.winner_id = w;
+      }
+      if (merged.winner_id && merged.winner_id !== merged.team_a_id && merged.winner_id !== merged.team_b_id) {
+        // команды поменялись, победитель больше не участвует
+        if (explicitWinner) return json({ ok: false, error: 'Победитель должен быть одной из команд матча' }, 400);
+        update.winner_id = merged.winner_id = null;
+        update.status = merged.status = 'live';
+      }
 
       // связь должна вести в другой матч этого же турнира и иметь сторону A/B
       for (const [idKey, slotKey] of [['next_match_id', 'next_slot'], ['loser_next_match_id', 'loser_next_slot']] as const) {
@@ -102,19 +140,6 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
         if (targetId === body.id) return json({ ok: false, error: 'Матч не может вести сам в себя' }, 400);
         const { data: target } = await db.from('bgb_matches').select('tournament_id').eq('id', targetId).maybeSingle();
         if (!target || target.tournament_id !== existing.tournament_id) return json({ ok: false, error: 'Целевой матч не найден в этом турнире' }, 400);
-      }
-
-      if (!('winner_id' in update) && ('score_a' in update || 'score_b' in update)) {
-        // победитель выставляется по счёту автоматически
-        const { score_a: a, score_b: b } = merged;
-        update.winner_id = a !== null && b !== null && a !== b ? (a > b ? merged.team_a_id : merged.team_b_id) : null;
-        merged.winner_id = update.winner_id as string | null;
-      }
-      if (merged.winner_id && merged.winner_id !== merged.team_a_id && merged.winner_id !== merged.team_b_id) {
-        // команды поменялись, победитель больше не участвует
-        if ('winner_id' in body) return json({ ok: false, error: 'Победитель должен быть одной из команд матча' }, 400);
-        update.winner_id = null;
-        merged.winner_id = null;
       }
 
       const { error } = await db.from('bgb_matches').update(update).eq('id', body.id);

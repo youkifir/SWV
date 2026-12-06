@@ -151,6 +151,7 @@ export const RESOURCES: Record<string, Resource> = {
       score_a: optInt('Счёт', 0, 999),
       score_b: optInt('Счёт', 0, 999),
       winner_id: optUuid,
+      status: oneOf('Статус матча', ['scheduled', 'live', 'finished']),
       note: optStr('Заметка', 100),
       next_match_id: optUuid,
       next_slot: optSlot,

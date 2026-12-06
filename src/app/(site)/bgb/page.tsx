@@ -7,6 +7,7 @@ import Bracket from '@/components/bgb/Bracket';
 import TeamLogo from '@/components/bgb/TeamLogo';
 import TeamModal from '@/components/bgb/TeamModal';
 import { formatRank } from '@/components/bgb/rank';
+import type { BgbMatch } from '@/lib/bgbTypes';
 import { BGB_STATUS_LABEL, type BgbFull, type BgbListItem, type BgbTeam } from '@/lib/bgbTypes';
 
 function formatDate(date: string | null) {
@@ -22,6 +23,7 @@ function BgbContent() {
   const [full, setFull] = useState<BgbFull | null>(null);
   const [loading, setLoading] = useState(false);
   const [openTeamId, setOpenTeamId] = useState<string | null>(null);
+  const [fullscreen, setFullscreen] = useState(false);
 
   useEffect(() => {
     async function loadList() {
@@ -63,6 +65,24 @@ function BgbContent() {
     };
   }, [selectedId]);
 
+  // пока турнир идёт или есть матч в игре — тихо обновляем данные раз в 20 секунд
+  const hasLive = Boolean(full && (full.tournament.status === 'live' || full.rounds.some((r) => r.matches.some((m) => m.status === 'live'))));
+  useEffect(() => {
+    if (!hasLive || !selectedId) return;
+    const timer = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/bgb?id=${selectedId}`, { cache: 'no-store' });
+        const data = await res.json();
+        if (data.ok) setFull(data.full);
+      } catch {
+        // оставляем прежние данные
+      }
+    }, 20000);
+    return () => clearInterval(timer);
+  }, [hasLive, selectedId]);
+
+  const liveMatches: { match: BgbMatch; round: string }[] = full ? full.rounds.flatMap((r) => r.matches.filter((m) => m.status === 'live').map((m) => ({ match: m, round: r.title }))) : [];
+  const teamById = new Map((full?.teams ?? []).map((x) => [x.id, x]));
   const t = full?.tournament;
   const winnerTeam = full?.teams.find((x) => x.place === 1);
   const openTeam: BgbTeam | null = full?.teams.find((x) => x.id === openTeamId) ?? null;
@@ -130,7 +150,7 @@ function BgbContent() {
                     <div className="row" style={{ marginTop: 24, gap: 14, padding: '14px 18px', border: '1px solid var(--accent)', borderRadius: 12, background: 'color-mix(in srgb, var(--accent) 10%, transparent)' }}>
                       <TeamLogo name={winnerTeam.name} url={winnerTeam.logo_url} size={48} />
                       <div>
-                        <p style={{ color: 'var(--accent)', fontSize: 12, letterSpacing: '0.14em', textTransform: 'uppercase' }}>Победитель</p>
+                        <p className="row" style={{ gap: 6, color: 'var(--accent)', fontSize: 12, letterSpacing: '0.14em', textTransform: 'uppercase' }}><Icon name="crown" size={16} /> Победитель</p>
                         <p style={{ fontFamily: 'var(--font-display)', fontSize: 24, fontWeight: 800, overflowWrap: 'anywhere' }}>{winnerTeam.name}</p>
                       </div>
                     </div>
@@ -140,11 +160,47 @@ function BgbContent() {
                 </div>
               </section>
 
-              {/* Сетка */}
-              {full.rounds.length > 0 && (
+              {/* Сейчас играют */}
+              {liveMatches.length > 0 && (
                 <section>
-                  <h2 style={{ fontSize: 28, marginBottom: 20 }}>Турнирная сетка</h2>
+                  <h2 className="row" style={{ fontSize: 28, marginBottom: 16, gap: 12 }}>Сейчас играют <span className="live-badge">LIVE</span></h2>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 16 }}>
+                    {liveMatches.map(({ match, round }) => {
+                      const a = match.team_a_id ? teamById.get(match.team_a_id) : undefined;
+                      const b = match.team_b_id ? teamById.get(match.team_b_id) : undefined;
+                      return (
+                        <div key={match.id} className="card match-live" style={{ textAlign: 'center' }}>
+                          <p className="muted" style={{ fontSize: 12, letterSpacing: '0.12em', textTransform: 'uppercase' }}>{round}</p>
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: 12, marginTop: 12 }}>
+                            <div className="stack" style={{ alignItems: 'center', gap: 6 }}>
+                              {a && <TeamLogo name={a.name} url={a.logo_url} size={44} />}
+                              <strong style={{ overflowWrap: 'anywhere', lineHeight: 1.2 }}>{a?.name ?? match.label_a ?? 'Ожидается'}</strong>
+                            </div>
+                            <div style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: 36, color: 'var(--accent-strong)', whiteSpace: 'nowrap' }}>
+                              {match.score_a ?? 0} : {match.score_b ?? 0}
+                            </div>
+                            <div className="stack" style={{ alignItems: 'center', gap: 6 }}>
+                              {b && <TeamLogo name={b.name} url={b.logo_url} size={44} />}
+                              <strong style={{ overflowWrap: 'anywhere', lineHeight: 1.2 }}>{b?.name ?? match.label_b ?? 'Ожидается'}</strong>
+                            </div>
+                          </div>
+                          {match.note && <p className="muted" style={{ fontSize: 12, marginTop: 10 }}>{match.note}</p>}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+
+              {/* Сетка (шире основной колонки, чтобы помещалась без прокрутки) */}
+              {full.rounds.length > 0 && (
+                <section style={{ width: 'min(1500px, calc(100vw - 32px))', position: 'relative', left: '50%', transform: 'translateX(-50%)' }}>
+                  <div className="spread" style={{ marginBottom: 20, flexWrap: 'wrap', gap: 10 }}>
+                    <h2 style={{ fontSize: 28 }}>Турнирная сетка</h2>
+                    <button className="secondary" style={{ padding: '6px 14px', fontSize: 12 }} onClick={() => setFullscreen(true)}>На весь экран</button>
+                  </div>
                   <Bracket rounds={full.rounds} teams={full.teams} />
+                  <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>Наведите на команду (или нажмите), чтобы подсветить её путь по сетке.</p>
                 </section>
               )}
 
@@ -201,6 +257,15 @@ function BgbContent() {
             </div>
           )}
         </>
+      )}
+      {fullscreen && full && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 60, background: 'var(--bg)', overflow: 'auto', padding: 16 }}>
+          <div className="spread" style={{ marginBottom: 16 }}>
+            <h2 style={{ fontSize: 22 }}>{full.tournament.title}</h2>
+            <button className="secondary" onClick={() => setFullscreen(false)} style={{ padding: '6px 14px', fontSize: 12 }}>Закрыть</button>
+          </div>
+          <Bracket rounds={full.rounds} teams={full.teams} minScale={0.3} />
+        </div>
       )}
       {openTeam && <TeamModal team={openTeam} onClose={() => setOpenTeamId(null)} />}
     </main>

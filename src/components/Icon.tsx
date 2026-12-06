@@ -10,6 +10,7 @@ const PATHS: Record<string, string> = {
   sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z M12 2v2 M12 20v2 M4.9 4.9l1.4 1.4 M17.7 17.7l1.4 1.4 M2 12h2 M20 12h2 M4.9 19.1l1.4-1.4 M17.7 6.3l1.4-1.4',
   moon: 'M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z',
   arrow: 'M5 12h14 M13 6l6 6-6 6',
+  crown: 'M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5L3 8Z M6 19h12',
   bracket: 'M3 4h6v5H3Z M3 15h6v5H3Z M15 9.5h6v5h-6Z M9 6.5h3v11H9 M12 12h3',
 };
 

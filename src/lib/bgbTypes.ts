@@ -52,6 +52,8 @@ export type BgbTeam = {
   players: BgbPlayer[];
 };
 
+export type BgbMatchStatus = 'scheduled' | 'live' | 'finished';
+
 export type BgbMatch = {
   id: string;
   round_id: string;
@@ -64,6 +66,7 @@ export type BgbMatch = {
   score_a: number | null;
   score_b: number | null;
   winner_id: string | null;
+  status: BgbMatchStatus;
   note: string | null;
   next_match_id: string | null;
   next_slot: 'a' | 'b' | null;
