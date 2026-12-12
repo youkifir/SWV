@@ -17,6 +17,7 @@ export type BgbTournament = {
   banner_url: string | null;
   status: BgbStatus;
   is_published: boolean;
+  bracket_layout: 'auto' | 'bgb10';
   created_at: string;
 };
 
@@ -67,6 +68,7 @@ export type BgbMatch = {
   score_b: number | null;
   winner_id: string | null;
   status: BgbMatchStatus;
+  layout_key: string | null;
   note: string | null;
   next_match_id: string | null;
   next_slot: 'a' | 'b' | null;

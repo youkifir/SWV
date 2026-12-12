@@ -188,7 +188,7 @@ function RoundBlock({ round, index, total, teams, tournamentId, allRounds, onCha
 
 export default function BracketEditor({ tournamentId, rounds, teams, onChanged }: Props) {
   const [size, setSize] = useState(Math.max(3, Math.min(32, teams.length || 8)));
-  const [format, setFormat] = useState<'single' | 'double'>('single');
+  const [format, setFormat] = useState<'single' | 'double' | 'bgb10'>('single');
   const [stage, setStage] = useState('Плей-офф');
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(false);
@@ -221,14 +221,15 @@ export default function BracketEditor({ tournamentId, rounds, teams, onChanged }
           Команд в турнире сейчас: {teams.length}. Потом всё можно поправить вручную ниже, включая связи матчей.
         </p>
         <div className="row" style={{ flexWrap: 'wrap' }}>
-          <select aria-label="Формат сетки" value={format} onChange={(e) => setFormat(e.target.value as 'single' | 'double')}>
+          <select aria-label="Формат сетки" value={format} onChange={(e) => setFormat(e.target.value as 'single' | 'double' | 'bgb10')}>
             <option value="single">Одна сетка (проигравший вылетает)</option>
             <option value="double">Верхняя и нижняя сетка</option>
+            <option value="bgb10">Как на картинке BGB Cup (ровно 10 команд)</option>
           </select>
-          <label className="row" style={{ gap: 8 }}>
+          {format !== 'bgb10' && <label className="row" style={{ gap: 8 }}>
             Участников
             <input type="number" min={format === 'double' ? 3 : 2} max={32} value={size} onChange={(e) => setSize(Number(e.target.value))} style={{ width: 80 }} />
-          </label>
+          </label>}
           <button disabled={busy} onClick={generate}>{busy ? 'Создаём…' : 'Создать сетку'}</button>
         </div>
         <form onSubmit={addRound} className="row" style={{ flexWrap: 'wrap', paddingTop: 10, borderTop: '1px solid var(--border)' }}>

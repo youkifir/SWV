@@ -199,7 +199,7 @@ function BgbContent() {
                     <h2 style={{ fontSize: 28 }}>Турнирная сетка</h2>
                     <button className="secondary" style={{ padding: '6px 14px', fontSize: 12 }} onClick={() => setFullscreen(true)}>На весь экран</button>
                   </div>
-                  <Bracket rounds={full.rounds} teams={full.teams} />
+                  <Bracket rounds={full.rounds} teams={full.teams} layout={full.tournament.bracket_layout} />
                   <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>Наведите на команду (или нажмите), чтобы подсветить её путь по сетке.</p>
                 </section>
               )}
@@ -264,7 +264,7 @@ function BgbContent() {
             <h2 style={{ fontSize: 22 }}>{full.tournament.title}</h2>
             <button className="secondary" onClick={() => setFullscreen(false)} style={{ padding: '6px 14px', fontSize: 12 }}>Закрыть</button>
           </div>
-          <Bracket rounds={full.rounds} teams={full.teams} minScale={0.3} />
+          <Bracket rounds={full.rounds} teams={full.teams} minScale={0.3} layout={full.tournament.bracket_layout} />
         </div>
       )}
       {openTeam && <TeamModal team={openTeam} onClose={() => setOpenTeamId(null)} />}

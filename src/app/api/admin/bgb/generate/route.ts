@@ -2,12 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
 import { requireAdmin } from '@/lib/auth';
 import { isUuid } from '@/lib/bgb';
+import { templateLinks } from '@/lib/bgbTemplates';
 
 type Slot = 'a' | 'b';
 type Link = { key: string; slot: Slot };
 type Spec = {
   key: string; stage: string; title: string; order: number; pos: number;
-  teams?: [string | null, string | null]; win?: Link; lose?: Link;
+  teams?: [string | null, string | null]; win?: Link; lose?: Link; layoutKey?: string;
 };
 
 const OWN_STAGES = ['Плей-офф', 'Верхняя сетка', 'Нижняя сетка', 'Гранд-финал'];
@@ -98,6 +99,15 @@ function buildBracket(teamIds: string[], double: boolean): Spec[] {
   return specs;
 }
 
+// Сетка «как на картинке BGB Cup»: фиксированный шаблон на 10 команд
+function buildTemplate(teamIds: string[]): Spec[] {
+  return templateLinks().map(({ match, win, lose }) => ({
+    key: match.key, stage: match.stage, title: match.title, order: match.round, pos: match.pos,
+    teams: match.seed ? [teamIds[match.seed[0]] ?? null, teamIds[match.seed[1]] ?? null] : undefined,
+    win, lose, layoutKey: match.key,
+  }));
+}
+
 // POST { tournamentId, size (2–32; для двойной от 3), format: 'single' | 'double' }
 // Создаёт сетку и связывает матчи: победитель (и проигравший в двойной сетке)
 // автоматически переходят дальше. Заменяет прежние раунды, созданные генератором.
@@ -106,9 +116,9 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json().catch(() => null);
   const size = Number(body?.size);
-  const format = body?.format === 'double' ? 'double' : 'single';
+  const format: 'single' | 'double' | 'bgb10' = body?.format === 'double' ? 'double' : body?.format === 'bgb10' ? 'bgb10' : 'single';
   const minSize = format === 'double' ? 3 : 2;
-  if (!body || !isUuid(body.tournamentId) || !Number.isInteger(size) || size < minSize || size > 32) {
+  if (!body || !isUuid(body.tournamentId) || (format !== 'bgb10' && (!Number.isInteger(size) || size < minSize || size > 32))) {
     return NextResponse.json({ ok: false, error: `Число участников: от ${minSize} до 32` }, { status: 400 });
   }
   const tournamentId: string = body.tournamentId;
@@ -124,7 +134,7 @@ export async function POST(req: NextRequest) {
     .from('bgb_rounds').select('sort_order').eq('tournament_id', tournamentId).order('sort_order', { ascending: false }).limit(1).maybeSingle();
   const baseOrder = lastRound ? (lastRound.sort_order as number) + 1 : 0;
 
-  const specs = buildBracket(teamIds.slice(0, size), format === 'double');
+  const specs = format === 'bgb10' ? buildTemplate(teamIds.slice(0, 10)) : buildBracket(teamIds.slice(0, size), format === 'double');
   const createdRoundIds: string[] = [];
 
   try {
@@ -145,6 +155,7 @@ export async function POST(req: NextRequest) {
       .insert(specs.map((s) => ({
         round_id: roundIdByOrder.get(s.order)!, tournament_id: tournamentId, position: s.pos,
         team_a_id: s.teams?.[0] ?? null, team_b_id: s.teams?.[1] ?? null,
+        layout_key: s.layoutKey ?? null,
       })))
       .select('id, round_id, position');
     if (matchError || !matches) throw matchError ?? new Error('match insert failed');
@@ -166,6 +177,7 @@ export async function POST(req: NextRequest) {
       )
     );
     if (results.some((r) => r.error)) throw new Error('link update failed');
+    await db.from('bgb_tournaments').update({ bracket_layout: format === 'bgb10' ? 'bgb10' : 'auto' }).eq('id', tournamentId);
   } catch (err) {
     console.error('bgb generate error:', err);
     if (createdRoundIds.length) await db.from('bgb_rounds').delete().in('id', createdRoundIds);

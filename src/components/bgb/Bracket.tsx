@@ -3,8 +3,9 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { BgbMatch, BgbRound, BgbTeam } from '@/lib/bgbTypes';
 import TeamLogo from '@/components/bgb/TeamLogo';
+import BracketTemplate from '@/components/bgb/BracketTemplate';
 
-type Props = { rounds: BgbRound[]; teams: BgbTeam[]; minScale?: number };
+type Props = { rounds: BgbRound[]; teams: BgbTeam[]; minScale?: number; layout?: string };
 
 const COL_W = 210;
 
@@ -85,7 +86,7 @@ function RoundColumn({ round, teams, focusId, onHover, onPin }: {
 // Сетка сама подгоняется под ширину экрана (масштабом), без горизонтальной прокрутки.
 // Если масштаб получился бы мельче minScale — включается прокрутка. Наведите на команду (или нажмите),
 // чтобы подсветить её путь по сетке. Линии соединяют матчи с тем, куда идёт победитель.
-export default function Bracket({ rounds, teams, minScale = 0.5 }: Props) {
+function BracketAuto({ rounds, teams, minScale = 0.5 }: Props) {
   const outerRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState({ scale: 1, w: 0, h: 0, overflow: false });
@@ -190,4 +191,10 @@ export default function Bracket({ rounds, teams, minScale = 0.5 }: Props) {
       </div>
     </div>
   );
+}
+
+// Для турниров с готовым шаблоном (как на картинке BGB Cup) — точная схема, иначе — автосетка
+export default function Bracket(props: Props) {
+  const useTemplate = props.layout === 'bgb10' && props.rounds.some((r) => r.matches.some((m) => m.layout_key));
+  return useTemplate ? <BracketTemplate rounds={props.rounds} teams={props.teams} minScale={props.minScale} /> : <BracketAuto {...props} />;
 }
