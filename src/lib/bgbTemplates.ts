@@ -15,10 +15,11 @@ export type TemplateMatch = {
   jx: number; // x вертикальной линии-соединителя
   lose?: { key: string; slot: 'a' | 'b' }; // куда падает проигравший
   seed?: [number, number]; // индексы команд для клеток первого раунда
+  route?: { enter: 'top' }; // победитель входит в следующую клетку сверху (как у финалистов на картинке)
 };
 
 const leaf = (cy: number, x: number, w = 92): BoxDef => ({ x, w, cy });
-const next = (from: string, x: number, w = 93, h?: number): BoxDef => ({ x, w, from, h });
+const next = (from: string, x: number, w = 93, h?: number, cy?: number): BoxDef => ({ x, w, from, h, cy });
 
 const U = 'Верхняя сетка';
 const D = 'Нижняя сетка';
@@ -36,7 +37,7 @@ export const BGB10_MATCHES: TemplateMatch[] = [
   // раунд 3: победитель 3-й пары ждал и играет с победителем «4 против 5»
   { key: 'U8', stage: U, round: 2, title: 'Верхняя сетка — раунд 3', pos: 0, a: next('U3', 303), b: next('U7', 303), jx: 415, lose: { key: 'L5', slot: 'a' } },
   // финал верхней сетки
-  { key: 'U9', stage: U, round: 3, title: 'Финал верхней сетки', pos: 0, a: next('U6', 303), b: next('U8', 432, 94), jx: 612, lose: { key: 'L7', slot: 'a' } },
+  { key: 'U9', stage: U, round: 3, title: 'Финал верхней сетки', pos: 0, a: next('U6', 303), b: next('U8', 432, 94), jx: 612, route: { enter: 'top' }, lose: { key: 'L7', slot: 'a' } },
 
   // Нижняя сетка
   { key: 'L1', stage: D, round: 4, title: 'Нижняя сетка — раунд 1', pos: 0, a: leaf(580, 50, 94), b: leaf(628, 50, 94), jx: 160 },
@@ -47,17 +48,17 @@ export const BGB10_MATCHES: TemplateMatch[] = [
   { key: 'L6', stage: D, round: 7, title: 'Нижняя сетка — раунд 4', pos: 0, a: next('L3', 436, 94), b: next('L5', 436, 94), jx: 618 },
   { key: 'L7', stage: D, round: 8, title: 'Финал нижней сетки', pos: 0, a: leaf(570, 636, 94), b: next('L6', 636, 94), jx: 790 },
 
-  // Гранд-финал: победитель верхней против победителя нижней
-  { key: 'GF', stage: 'Гранд-финал', round: 9, title: 'Гранд-финал', pos: 0, a: next('U9', 632, 137, 52), b: next('L7', 805, 135, 52), jx: 978 },
+  // Гранд-финал: две большие клетки друг над другом (победитель верхней и победитель нижней сетки)
+  { key: 'GF', stage: 'Гранд-финал', round: 9, title: 'Гранд-финал', pos: 0, a: next('U9', 850, 165, 62, 520), b: next('L7', 850, 165, 62), jx: 905 },
 ];
 
 export const BGB10 = {
   id: 'bgb10',
   offsetX: 40,
   offsetY: 40,
-  width: 1200,
+  width: 1290,
   height: 752,
-  champion: { x: 1018, w: 212, h: 70 },
+  champion: { x: 1075, w: 235, h: 80 },
   matches: BGB10_MATCHES,
 };
 
@@ -100,7 +101,11 @@ export function computeLayout(t: typeof BGB10) {
     const target = parent ? boxes.find((bx) => bx.id === `${parent.p.key}:${parent.s}`)! : champion;
     const jx = m.jx - t.offsetX;
     const mid = (a.cy + b.cy) / 2;
-    lines.push({ matchKey: m.key, d: `M${a.x + a.w} ${a.cy}H${jx}V${b.cy}M${b.x + b.w} ${b.cy}H${jx}M${jx} ${mid}H${target.x}` });
+    let tail: string;
+    if (m.route?.enter === 'top') tail = `M${jx} ${mid}H${target.x + target.w / 2}V${target.y}`;
+    else if (Math.abs(target.cy - mid) < 0.5) tail = `M${jx} ${mid}H${target.x}`;
+    else tail = `M${jx} ${mid}H${jx + 14}V${target.cy}H${target.x}`;
+    lines.push({ matchKey: m.key, d: `M${a.x + a.w} ${a.cy}H${jx}V${b.cy}M${b.x + b.w} ${b.cy}H${jx}${tail}` });
   }
   return { boxes, champion, lines };
 }
