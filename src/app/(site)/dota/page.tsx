@@ -2,12 +2,17 @@
 
 import { useEffect, useState } from 'react';
 import type { DotaPlayerStats } from '@/lib/dota';
+import Icon from '@/components/Icon';
 
 function StarDots({ count }: { count: number }) {
   return (
-    <span style={{ letterSpacing: 1 }}>
-      {'★'.repeat(count)}
-      <span style={{ opacity: 0.25 }}>{'★'.repeat(Math.max(0, 5 - count))}</span>
+    <span style={{ display: 'inline-flex', gap: 2, verticalAlign: 'middle' }}>
+      {Array.from({ length: 5 }).map((_, i) => (
+        <span key={i} style={{ display: 'inline-flex', opacity: i < count ? 1 : 0.25 }}>
+          <Icon name="star" size={13} />
+        </span>
+      ))}
+      
     </span>
   );
 }
@@ -15,14 +20,18 @@ function StarDots({ count }: { count: number }) {
 export default function DotaPage() {
   const [players, setPlayers] = useState<DotaPlayerStats[]>([]);
   const [loading, setLoading] = useState(true);
-  const [refreshingId, setRefreshingId] = useState<string | null>(null);
-  const [refreshedIds, setRefreshedIds] = useState<Set<string>>(new Set());
+  const [refreshing, setRefreshing] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [cooldown, setCooldown] = useState(false);
 
   async function load() {
-    setLoading(true);
-    const res = await fetch('/api/dota');
-    const data = await res.json();
-    if (data.ok) setPlayers(data.players);
+    try {
+      const res = await fetch('/api/dota');
+      const data = await res.json();
+      if (data.ok) setPlayers(data.players);
+    } catch {
+      // оставляем прежний список
+    }
     setLoading(false);
   }
 
@@ -30,32 +39,49 @@ export default function DotaPage() {
     load();
   }, []);
 
-  async function handleRefresh(playerId: string) {
-    setRefreshingId(playerId);
-    await fetch('/api/dota/refresh', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ playerId }),
-    });
-    setRefreshedIds((prev) => new Set(prev).add(playerId));
-    setRefreshingId(null);
-    await load();
+  // Одна кнопка на всех: просим OpenDota обновить всех игроков, через пару секунд
+  // перечитываем список. OpenDota собирает данные не мгновенно, поэтому через
+  // минуту-две можно нажать ещё раз, если ранг не поменялся.
+  async function handleRefreshAll() {
+    setRefreshing(true);
+    setNotice(null);
+    try {
+      const res = await fetch('/api/dota/refresh', { method: 'POST' });
+      const data = await res.json();
+      if (!data.ok) {
+        setNotice(data.error ?? 'Не удалось запросить обновление');
+      } else {
+        setNotice('Запрос отправлен. OpenDota обновляет данные до пары минут — если ранг не изменился, нажми ещё раз позже.');
+        setCooldown(true);
+        setTimeout(() => setCooldown(false), 60_000);
+        await new Promise((r) => setTimeout(r, 4000));
+        await load();
+      }
+    } catch {
+      setNotice('Не удалось связаться с сервером');
+    }
+    setRefreshing(false);
   }
 
   return (
     <main style={{ minHeight: '100vh', padding: '48px 24px', maxWidth: 700, margin: '0 auto' }}>
       <div style={{ textAlign: 'center', marginBottom: 32 }}>
-        <span className="pill accent">🎮 Dota 2</span>
+        <span className="pill accent"><Icon name="gamepad" size={14} /> Dota 2</span>
         <h1 className="gradient-text" style={{ fontSize: 'clamp(28px, 6vw, 40px)', marginTop: 16 }}>
           Ранги сервера
         </h1>
         <p className="muted" style={{ marginTop: 8 }}>Обновляется автоматически из статистики OpenDota</p>
       </div>
 
-      <p className="muted" style={{ textAlign: 'center', marginBottom: 16, fontSize: 12 }}>
-        Ранг не совпадает с реальным? OpenDota обновляет данные с задержкой — нажми «Обновить»
-        у себя в списке и перезагрузи страницу через минуту-две.
-      </p>
+      <div style={{ textAlign: 'center', marginBottom: 24 }}>
+        <button onClick={handleRefreshAll} disabled={refreshing || cooldown}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            {!refreshing && !cooldown && <Icon name="refresh" size={16} />}
+            {refreshing ? 'Обновляем…' : cooldown ? 'Запрошено' : 'Обновить все ранги'}
+          </span>
+        </button>
+        {notice && <p className="muted" style={{ marginTop: 10, fontSize: 12 }}>{notice}</p>}
+      </div>
 
       {loading ? (
         <p className="muted" style={{ textAlign: 'center' }}>Загружаем…</p>
@@ -95,14 +121,6 @@ export default function DotaPage() {
                     <p className="muted">Ранг не виден (скрыт в настройках Steam/Dota)</p>
                   )}
                 </div>
-                <button
-                  className="secondary"
-                  style={{ padding: '6px 10px', fontSize: 12 }}
-                  disabled={refreshingId === player.id}
-                  onClick={() => handleRefresh(player.id)}
-                >
-                  {refreshedIds.has(player.id) ? '✓ Запрошено' : refreshingId === player.id ? '…' : 'Обновить'}
-                </button>
               </div>
             </div>
           ))}
