@@ -109,11 +109,11 @@ export default function BracketTemplate({ rounds, teams, minScale = 0.5 }: Props
         <span
           title={team?.name}
           style={{
-            flex: 1, minWidth: 0, fontSize: big ? 15 : 12, lineHeight: 1.15, fontWeight: isWinner ? 700 : 500, overflowWrap: 'anywhere',
+            flex: 1, minWidth: 0, fontSize: !team && !label && box.hint ? 10 : big ? 15 : 12, lineHeight: 1.15, fontWeight: isWinner ? 700 : 500, overflowWrap: 'anywhere',
             display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', color: team ? '#eaf6ff' : 'rgba(234,246,255,.45)',
           }}
         >
-          {team?.name ?? label ?? ''}
+          {team?.name ?? label ?? box.hint ?? ''}
         </span>
         {score !== null && (
           <span style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: big ? 20 : 14, color: match?.status === 'live' ? 'var(--accent-strong)' : '#eaf6ff' }}>{score}</span>

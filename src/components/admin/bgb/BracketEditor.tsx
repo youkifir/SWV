@@ -194,10 +194,13 @@ export default function BracketEditor({ tournamentId, rounds, teams, onChanged }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function generate() {
-    if (rounds.some((r) => ['Плей-офф', 'Верхняя сетка', 'Нижняя сетка', 'Гранд-финал'].includes(r.stage)) && !confirm('Созданные ранее раунды сетки будут заменены новой сеткой. Продолжить?')) return;
+  async function generate(keepUpper = false) {
+    const question = keepUpper
+      ? 'Нижняя сетка и гранд-финал будут созданы заново (их результаты сбросятся). Верхняя сетка и её результаты сохранятся, проигравшие автоматически займут места. Продолжить?'
+      : 'Созданные ранее раунды сетки будут заменены новой сеткой. Продолжить?';
+    if ((keepUpper || rounds.some((r) => ['Плей-офф', 'Верхняя сетка', 'Нижняя сетка', 'Гранд-финал'].includes(r.stage))) && !confirm(question)) return;
     setBusy(true);
-    const data = await bgbApi('generate', 'POST', { tournamentId, size, format });
+    const data = await bgbApi('generate', 'POST', { tournamentId, size, format, keepUpper });
     setError(data.ok ? null : data.error ?? 'Не удалось создать сетку');
     setBusy(false);
     onChanged();
@@ -230,7 +233,10 @@ export default function BracketEditor({ tournamentId, rounds, teams, onChanged }
             Участников
             <input type="number" min={format === 'double' ? 3 : 2} max={32} value={size} onChange={(e) => setSize(Number(e.target.value))} style={{ width: 80 }} />
           </label>}
-          <button disabled={busy} onClick={generate}>{busy ? 'Создаём…' : 'Создать сетку'}</button>
+          <button disabled={busy} onClick={() => generate()}>{busy ? 'Создаём…' : 'Создать сетку'}</button>
+          {format === 'bgb10' && (
+            <button className="secondary" disabled={busy} onClick={() => generate(true)}>Перестроить только нижнюю сетку</button>
+          )}
         </div>
         <form onSubmit={addRound} className="row" style={{ flexWrap: 'wrap', paddingTop: 10, borderTop: '1px solid var(--border)' }}>
           <input value={stage} onChange={(e) => setStage(e.target.value)} placeholder="Стадия" style={{ flex: 1, minWidth: 140 }} />

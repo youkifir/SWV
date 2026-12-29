@@ -122,19 +122,32 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: `Число участников: от ${minSize} до 32` }, { status: 400 });
   }
   const tournamentId: string = body.tournamentId;
+  const keepUpper = body?.keepUpper === true && format === 'bgb10';
   const db = createServerClient();
 
   const { data: tournament } = await db.from('bgb_tournaments').select('id').eq('id', tournamentId).maybeSingle();
   if (!tournament) return NextResponse.json({ ok: false, error: 'Турнир не найден' }, { status: 404 });
 
-  await db.from('bgb_rounds').delete().eq('tournament_id', tournamentId).in('stage', OWN_STAGES);
+  // keepUpper: верхняя сетка и её результаты сохраняются, пересоздаётся только нижняя сетка и гранд-финал
+  let upperRows: { id: string; layout_key: string; winner_id: string | null; team_a_id: string | null; team_b_id: string | null }[] = [];
+  if (keepUpper) {
+    const { data } = await db
+      .from('bgb_matches').select('id, layout_key, winner_id, team_a_id, team_b_id').eq('tournament_id', tournamentId).like('layout_key', 'U%');
+    upperRows = (data ?? []) as typeof upperRows;
+    if (upperRows.length === 0) return NextResponse.json({ ok: false, error: 'Сначала создайте сетку «как на картинке»' }, { status: 400 });
+    await db.from('bgb_rounds').delete().eq('tournament_id', tournamentId).in('stage', ['Нижняя сетка', 'Гранд-финал']);
+  } else {
+    await db.from('bgb_rounds').delete().eq('tournament_id', tournamentId).in('stage', OWN_STAGES);
+  }
   const { data: teamRows } = await db.from('bgb_teams').select('id').eq('tournament_id', tournamentId).order('sort_order');
   const teamIds = (teamRows ?? []).map((t) => t.id as string);
   const { data: lastRound } = await db
     .from('bgb_rounds').select('sort_order').eq('tournament_id', tournamentId).order('sort_order', { ascending: false }).limit(1).maybeSingle();
   const baseOrder = lastRound ? (lastRound.sort_order as number) + 1 : 0;
 
-  const specs = format === 'bgb10' ? buildTemplate(teamIds.slice(0, 10)) : buildBracket(teamIds.slice(0, size), format === 'double');
+  const allSpecs = format === 'bgb10' ? buildTemplate(teamIds.slice(0, 10)) : buildBracket(teamIds.slice(0, size), format === 'double');
+  const specs = keepUpper ? allSpecs.filter((s) => !s.key.startsWith('U')) : allSpecs;
+  const minOrder = Math.min(...specs.map((s) => s.order));
   const createdRoundIds: string[] = [];
 
   try {
@@ -143,11 +156,11 @@ export async function POST(req: NextRequest) {
     for (const s of specs) roundDefs.set(s.order, { stage: s.stage, title: s.title });
     const { data: rounds, error: roundError } = await db
       .from('bgb_rounds')
-      .insert([...roundDefs.entries()].map(([order, d]) => ({ tournament_id: tournamentId, stage: d.stage, title: d.title, sort_order: baseOrder + order })))
+      .insert([...roundDefs.entries()].map(([order, d]) => ({ tournament_id: tournamentId, stage: d.stage, title: d.title, sort_order: baseOrder + (order - minOrder) })))
       .select('id, sort_order');
     if (roundError || !rounds) throw roundError ?? new Error('round insert failed');
     createdRoundIds.push(...rounds.map((r) => r.id as string));
-    const roundIdByOrder = new Map(rounds.map((r) => [(r.sort_order as number) - baseOrder, r.id as string]));
+    const roundIdByOrder = new Map(rounds.map((r) => [(r.sort_order as number) - baseOrder + minOrder, r.id as string]));
 
     // 2. матчи
     const { data: matches, error: matchError } = await db
@@ -166,17 +179,39 @@ export async function POST(req: NextRequest) {
     }
 
     // 3. связи «куда идёт победитель / проигравший»
+    for (const u of upperRows) idByKey.set(u.layout_key, u.id);
     const results = await Promise.all(
-      specs.filter((s) => s.win || s.lose).map((s) =>
-        db.from('bgb_matches').update({
-          next_match_id: s.win ? idByKey.get(s.win.key) ?? null : null,
-          next_slot: s.win?.slot ?? null,
+      allSpecs.filter((s) => (s.win || s.lose) && (!keepUpper || !s.key.startsWith('U') || s.lose || s.key === 'U9')).map((s) => {
+        const keptUpper = keepUpper && s.key.startsWith('U');
+        const payload: Record<string, unknown> = {
           loser_next_match_id: s.lose ? idByKey.get(s.lose.key) ?? null : null,
           loser_next_slot: s.lose?.slot ?? null,
-        }).eq('id', idByKey.get(s.key)!)
-      )
+        };
+        // у сохранённых матчей верхней сетки победитель по-прежнему идёт в верхнюю сетку; меняется только финал верхней → гранд-финал
+        if (!keptUpper || s.key === 'U9') {
+          payload.next_match_id = s.win ? idByKey.get(s.win.key) ?? null : null;
+          payload.next_slot = s.win?.slot ?? null;
+        }
+        return db.from('bgb_matches').update(payload).eq('id', idByKey.get(s.key)!);
+      })
     );
     if (results.some((r) => r.error)) throw new Error('link update failed');
+
+    // Сохранённые результаты верхней сетки: проигравшие и победитель финала сразу занимают свои места
+    if (keepUpper) {
+      const setSlot = (key: string, slot: 'a' | 'b', teamId: string | null) =>
+        db.from('bgb_matches').update({ [slot === 'a' ? 'team_a_id' : 'team_b_id']: teamId }).eq('id', idByKey.get(key)!);
+      await Promise.all(
+        upperRows.filter((u) => u.winner_id).flatMap((u) => {
+          const spec = allSpecs.find((s) => s.key === u.layout_key)!;
+          const loserId = u.team_a_id && u.team_b_id ? (u.winner_id === u.team_a_id ? u.team_b_id : u.team_a_id) : null;
+          const jobs = [];
+          if (spec.lose && loserId) jobs.push(setSlot(spec.lose.key, spec.lose.slot, loserId));
+          if (u.layout_key === 'U9' && spec.win) jobs.push(setSlot(spec.win.key, spec.win.slot, u.winner_id));
+          return jobs;
+        })
+      );
+    }
     await db.from('bgb_tournaments').update({ bracket_layout: format === 'bgb10' ? 'bgb10' : 'auto' }).eq('id', tournamentId);
   } catch (err) {
     console.error('bgb generate error:', err);
