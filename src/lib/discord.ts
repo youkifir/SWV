@@ -1,7 +1,7 @@
 import 'server-only';
 
 // Работа с Discord API через бота (токен в DISCORD_BOT_TOKEN, сервер — DISCORD_GUILD_ID).
-// Используется в админке: найти участника по нику или ID, взять ник и аватар.
+// Используется в админке: найти участника по нику или ID, получить список участников сервера.
 
 const API = 'https://discord.com/api/v10';
 const HASH = /^[a-z0-9_]{10,40}$/i; // хэши аватаров — только буквы/цифры/_
@@ -14,8 +14,10 @@ export class DiscordError extends Error {
   }
 }
 
-type RawUser = { id: string; username: string; global_name?: string | null; avatar?: string | null };
+type RawUser = { id: string; username: string; global_name?: string | null; avatar?: string | null; bot?: boolean };
 type RawMember = { user?: RawUser; nick?: string | null; avatar?: string | null };
+
+export const isDiscordConfigured = () => Boolean(process.env.DISCORD_BOT_TOKEN && process.env.DISCORD_GUILD_ID);
 
 // Принимает «123456789012345678» или упоминание «<@123456789012345678>»
 export function parseDiscordId(input: string): string | null {
@@ -33,7 +35,7 @@ async function discordGet(path: string) {
   });
   if (res.status === 404) throw new DiscordError(404, 'Не найдено');
   if (res.status === 401) throw new DiscordError(502, 'Неверный токен Discord-бота');
-  if (res.status === 403) throw new DiscordError(502, 'У бота нет доступа: проверьте, что он добавлен на сервер');
+  if (res.status === 403) throw new DiscordError(502, 'У бота нет доступа: добавьте его на сервер и включите «Server Members Intent» в настройках бота');
   if (res.status === 429) throw new DiscordError(429, 'Discord просит подождать — повторите через несколько секунд');
   if (!res.ok) throw new DiscordError(502, `Ошибка Discord (${res.status})`);
   return res.json();
@@ -63,7 +65,6 @@ export async function getDiscordUser(id: string): Promise<DiscordUser> {
       const user = toUser(await discordGet(`/guilds/${guild}/members/${id}`), guild);
       if (user) return user;
     } catch (err) {
-      // 404 = человека нет на сервере: возьмём общий профиль Discord
       if (!(err instanceof DiscordError) || err.status !== 404) throw err;
     }
   }
@@ -78,4 +79,26 @@ export async function searchDiscordMembers(query: string): Promise<DiscordUser[]
     `/guilds/${guild}/members/search?query=${encodeURIComponent(query)}&limit=8`
   );
   return list.map((m) => toUser(m, guild)).filter((u): u is DiscordUser => u !== null);
+}
+
+// Все участники сервера (без ботов), до 3000 человек. Требует «Server Members Intent» у бота.
+export async function listGuildMembers(): Promise<DiscordUser[]> {
+  const guild = process.env.DISCORD_GUILD_ID;
+  if (!process.env.DISCORD_BOT_TOKEN || !guild) {
+    throw new DiscordError(503, 'Discord не подключён: задайте DISCORD_BOT_TOKEN и DISCORD_GUILD_ID');
+  }
+  const out: DiscordUser[] = [];
+  let after = '0';
+  for (let page = 0; page < 3; page++) {
+    const batch: RawMember[] = await discordGet(`/guilds/${guild}/members?limit=1000&after=${after}`);
+    for (const m of batch) {
+      if (m.user && !m.user.bot) {
+        const u = toUser(m, guild);
+        if (u) out.push(u);
+      }
+    }
+    if (batch.length < 1000) break;
+    after = batch[batch.length - 1].user?.id ?? after;
+  }
+  return out;
 }
