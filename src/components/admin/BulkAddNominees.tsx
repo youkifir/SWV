@@ -32,6 +32,7 @@ export default function BulkAddNominees({ nominationId, existingNames, archive, 
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string | null>(null);
+  const [progress, setProgress] = useState<string | null>(null);
 
   const existing = new Set(existingNames.map((n) => n.trim().toLowerCase()));
   const isTaken = (p: Person) => existing.has(p.name.trim().toLowerCase());
@@ -89,19 +90,39 @@ export default function BulkAddNominees({ nominationId, existingNames, archive, 
     setBusy(true);
     setError(null);
     setResult(null);
-    const data = await adminFetch('/api/admin/nominees/bulk', 'POST', {
-      nominationId,
-      autoPlaces: archive,
-      people: people.map((p) => ({ name: p.name, avatarUrl: p.avatarUrl, discordAvatar: p.discordAvatar ?? null })),
-    });
-    if (!data.ok) setError(data.error ?? 'Не удалось добавить');
-    else {
-      const parts = [`Добавлено: ${data.added}`];
-      if (data.skipped?.length) parts.push(`пропущено дублей: ${data.skipped.length} (${data.skipped.join(', ')})`);
-      if (data.avatarFailed) parts.push(`фото не скопировалось у ${data.avatarFailed}`);
+    // Отправляем пачками по 25: так нет предела по числу людей и не упираемся в время запроса.
+    // Дубликаты отсеиваются в каждой пачке (в том числе уже добавленные предыдущими).
+    const CHUNK = 25;
+    let added = 0;
+    let avatarFailed = 0;
+    const skipped: string[] = [];
+    let failed: string | null = null;
+    for (let i = 0; i < people.length; i += CHUNK) {
+      setProgress(`Добавляем ${Math.min(i + CHUNK, people.length)} из ${people.length}…`);
+      const data = await adminFetch('/api/admin/nominees/bulk', 'POST', {
+        nominationId,
+        autoPlaces: archive,
+        people: people.slice(i, i + CHUNK).map((p) => ({ name: p.name, avatarUrl: p.avatarUrl, discordAvatar: p.discordAvatar ?? null })),
+      });
+      if (!data.ok) {
+        failed = data.error ?? 'Не удалось добавить';
+        break;
+      }
+      added += data.added;
+      avatarFailed += data.avatarFailed ?? 0;
+      skipped.push(...(data.skipped ?? []));
+    }
+    setProgress(null);
+    if (failed) setError(added > 0 ? `${failed}. Уже добавлено: ${added} — остальных можно отправить ещё раз, дубли пропустятся` : failed);
+    if (added > 0 || !failed) {
+      const parts = [`Добавлено: ${added}`];
+      if (skipped.length) parts.push(`пропущено дублей: ${skipped.length} (${skipped.join(', ')})`);
+      if (avatarFailed) parts.push(`фото не скопировалось у ${avatarFailed}`);
       setResult(parts.join('. '));
-      setSelected(new Map());
-      setText('');
+      if (!failed) {
+        setSelected(new Map());
+        setText('');
+      }
       onAdded();
     }
     setBusy(false);
@@ -169,7 +190,7 @@ export default function BulkAddNominees({ nominationId, existingNames, archive, 
           {archive && <p className="muted" style={{ fontSize: 12 }}>Свободные места 1–3 расставятся по порядку выбора.</p>}
 
           <button type="button" disabled={busy || count === 0} onClick={submit} style={{ alignSelf: 'flex-start' }}>
-            {busy ? 'Добавляем…' : `Добавить выбранных (${count})`}
+            {busy ? progress ?? 'Добавляем…' : `Добавить выбранных (${count})`}
           </button>
         </div>
       )}

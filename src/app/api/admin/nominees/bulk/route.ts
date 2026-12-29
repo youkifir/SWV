@@ -4,6 +4,8 @@ import { requireAdmin } from '@/lib/auth';
 import { isUuid } from '@/lib/bgb';
 import { copyDiscordAvatar } from '@/lib/avatars';
 
+export const maxDuration = 60; // копирование аватаров может занять время
+
 type InPerson = { name?: unknown; avatarUrl?: unknown; discordAvatar?: unknown };
 
 // POST { nominationId, people: [{ name, avatarUrl?, discordAvatar? }], autoPlaces? }
@@ -13,8 +15,8 @@ export async function POST(req: NextRequest) {
   if (!(await requireAdmin())) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
 
   const body = await req.json().catch(() => null);
-  if (!body || !isUuid(body.nominationId) || !Array.isArray(body.people) || body.people.length === 0 || body.people.length > 50) {
-    return NextResponse.json({ ok: false, error: 'Нужна номинация и от 1 до 50 человек' }, { status: 400 });
+  if (!body || !isUuid(body.nominationId) || !Array.isArray(body.people) || body.people.length === 0 || body.people.length > 100) {
+    return NextResponse.json({ ok: false, error: 'Нужна номинация и от 1 до 100 человек за один запрос' }, { status: 400 });
   }
 
   const people: { name: string; avatarUrl: string | null; discordAvatar: string | null }[] = [];
