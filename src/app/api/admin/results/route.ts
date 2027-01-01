@@ -44,6 +44,8 @@ export async function PATCH(req: NextRequest) {
   }
 
   const supabase = createServerClient();
+  // публикация/скрытие всех номинаций сезона сразу
+  await supabase.from('nominations').update({ results_published: published }).eq('season_id', seasonId);
   const { error } = await supabase
     .from('seasons')
     .update({ results_published: published })

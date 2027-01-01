@@ -19,6 +19,7 @@ export default function VotePage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const [selfHidden, setSelfHidden] = useState(false);
 
   useEffect(() => {
     async function init() {
@@ -49,7 +50,19 @@ export default function VotePage() {
         .eq('is_active', true)
         .order('sort_order', { ascending: true });
 
-      setNominations((data as NominationWithNominees[]) ?? []);
+      // Себя из списков убираем (за себя голосовать нельзя, сервер проверяет это ещё раз).
+      // Номинации, где выбрать некого, пропускаем.
+      const personId: string | null = sessionData.personId ?? null;
+      let hidden = false;
+      const visible = ((data as NominationWithNominees[]) ?? [])
+        .map((n) => {
+          const nominees = personId ? n.nominees.filter((x) => x.person_id !== personId) : n.nominees;
+          if (nominees.length < n.nominees.length) hidden = true;
+          return { ...n, nominees };
+        })
+        .filter((n) => n.nominees.length > 0);
+      setSelfHidden(hidden);
+      setNominations(visible);
       setChecking(false);
     }
     init();
@@ -148,6 +161,12 @@ export default function VotePage() {
         padding: 24,
       }}
     >
+      {selfHidden && (
+        <p className="muted" style={{ maxWidth: 420, textAlign: 'center', fontSize: 13 }}>
+          Ты участвуешь в некоторых номинациях — за себя голосовать нельзя, поэтому там тебя нет в списке.
+        </p>
+      )}
+
       <div style={{ width: '100%', maxWidth: 420 }}>
         <ProgressBar current={step + 1} total={nominations.length} />
       </div>

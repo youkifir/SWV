@@ -28,9 +28,12 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: true, published: false, season });
   }
 
-  const results = await computeSeasonResults(supabase, season.id, 3, {
-    activeOnly: true,
-    archive: Boolean(season.is_archive),
-  });
-  return NextResponse.json({ ok: true, published: true, season, results });
+  const archive = Boolean(season.is_archive);
+  const all = await computeSeasonResults(supabase, season.id, 3, { activeOnly: true, archive });
+  // Для обычных сезонов показываем только номинации, результаты которых опубликованы по одной
+  const results = archive ? all : all.filter((r) => r.nomination.results_published);
+  if (!archive && results.length === 0) {
+    return NextResponse.json({ ok: true, published: false, season });
+  }
+  return NextResponse.json({ ok: true, published: true, season, results, progress: { shown: results.length, total: all.length } });
 }

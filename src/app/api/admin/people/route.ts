@@ -3,7 +3,7 @@ import { createServerClient } from '@/lib/supabase/server';
 import { requireAdmin } from '@/lib/auth';
 import { DiscordError, isDiscordConfigured, listGuildMembers } from '@/lib/discord';
 
-type Person = { key: string; name: string; avatarUrl: string | null; discordAvatar?: string | null; sources: string[] };
+type Person = { key: string; name: string; avatarUrl: string | null; discordAvatar?: string | null; discordId?: string | null; sources: string[] };
 
 // GET ?source=known    — все, кто уже встречался на сайте: номинанты, игроки Dota, составы BGB
 // GET ?source=discord  — все участники Discord-сервера (нужен бот)
@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
     try {
       const members = await listGuildMembers();
       const people: Person[] = members
-        .map((m) => ({ key: `d:${m.id}`, name: m.name, avatarUrl: null, discordAvatar: m.avatarUrl, sources: ['Discord'] }))
+        .map((m) => ({ key: `d:${m.id}`, name: m.name, avatarUrl: null, discordAvatar: m.avatarUrl, discordId: m.id, sources: ['Discord'] }))
         .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
       return NextResponse.json({ ok: true, people });
     } catch (err) {
@@ -29,10 +29,11 @@ export async function GET(req: NextRequest) {
   }
 
   const db = createServerClient();
-  const [nominees, dota, bgb] = await Promise.all([
+  const [nominees, dota, bgb, known] = await Promise.all([
     db.from('nominees').select('name, avatar_url, created_at').order('created_at', { ascending: false }).limit(5000),
     db.from('dota_players').select('name'),
     db.from('bgb_players').select('nickname'),
+    db.from('people').select('name, avatar_url, discord_id'),
   ]);
 
   const map = new Map<string, Person & { count: number }>();
@@ -47,6 +48,7 @@ export async function GET(req: NextRequest) {
     map.set(key, p);
   };
   for (const n of nominees.data ?? []) add(n.name as string, n.avatar_url as string | null, 'номинант');
+  for (const k of known.data ?? []) add(k.name as string, k.avatar_url as string | null, 'в базе');
   for (const d of dota.data ?? []) add(d.name as string, null, 'Dota');
   for (const b of bgb.data ?? []) add(b.nickname as string, null, 'BGB');
 

@@ -29,7 +29,7 @@ export async function POST(req: NextRequest) {
 
   const { data: codeRow, error: codeError } = await supabase
     .from('voter_codes')
-    .select('id, is_used, season_id')
+    .select('id, is_used, season_id, person_id')
     .eq('id', codeId)
     .maybeSingle();
 
@@ -54,21 +54,23 @@ export async function POST(req: NextRequest) {
   // Активные номинации сезона кода + их номинанты — для валидации голосов.
   const { data: nominations, error: nomError } = await supabase
     .from('nominations')
-    .select('id, is_active, nominees(id)')
+    .select('id, is_active, nominees(id, person_id)')
     .eq('season_id', codeRow.season_id);
 
   if (nomError || !nominations) {
     return NextResponse.json({ ok: false, error: 'Не удалось загрузить номинации' }, { status: 500 });
   }
 
+  const personByNominee = new Map<string, string | null>();
   const nomineeIdsByNomination = new Map<string, Set<string>>();
   const activeNominationIds = new Set<string>();
   for (const n of nominations) {
     if (!n.is_active) continue;
     activeNominationIds.add(n.id);
     const ids = new Set<string>();
-    for (const nominee of (n.nominees as { id: string }[] | null) ?? []) {
+    for (const nominee of (n.nominees as { id: string; person_id: string | null }[] | null) ?? []) {
       ids.add(nominee.id);
+      personByNominee.set(nominee.id, nominee.person_id);
     }
     nomineeIdsByNomination.set(n.id, ids);
   }
@@ -98,6 +100,9 @@ export async function POST(req: NextRequest) {
         { ok: false, error: 'Номинант не относится к этой номинации' },
         { status: 400 }
       );
+    }
+    if (codeRow.person_id && personByNominee.get(v.nomineeId) === codeRow.person_id) {
+      return NextResponse.json({ ok: false, error: 'За себя голосовать нельзя' }, { status: 400 });
     }
     seenNominations.add(v.nominationId);
     rows.push({

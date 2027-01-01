@@ -26,13 +26,22 @@ export async function computeSeasonResults(
   if (!nominations || nominations.length === 0) return [];
 
   const nominationIds = nominations.map((n) => n.id);
-  const { data: votes } = await supabase
-    .from('votes')
-    .select('nomination_id, nominee_id')
-    .in('nomination_id', nominationIds);
+  // голоса читаем страницами по 1000 строк, иначе Supabase молча обрежет выборку
+  const votes: { nomination_id: string; nominee_id: string }[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data: page } = await supabase
+      .from('votes')
+      .select('nomination_id, nominee_id')
+      .in('nomination_id', nominationIds)
+      .order('id')
+      .range(from, from + 999);
+    if (!page || page.length === 0) break;
+    votes.push(...page);
+    if (page.length < 1000) break;
+  }
 
   const countsByNomination = new Map<string, Map<string, number>>();
-  for (const vote of votes ?? []) {
+  for (const vote of votes) {
     if (!countsByNomination.has(vote.nomination_id)) {
       countsByNomination.set(vote.nomination_id, new Map());
     }

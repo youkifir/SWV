@@ -3,10 +3,11 @@ import { createServerClient } from '@/lib/supabase/server';
 import { requireAdmin } from '@/lib/auth';
 import { isUuid } from '@/lib/bgb';
 import { copyDiscordAvatar } from '@/lib/avatars';
+import { ensurePerson } from '@/lib/people';
 
 export const maxDuration = 60; // копирование аватаров может занять время
 
-type InPerson = { name?: unknown; avatarUrl?: unknown; discordAvatar?: unknown };
+type InPerson = { name?: unknown; avatarUrl?: unknown; discordAvatar?: unknown; discordId?: unknown };
 
 // POST { nominationId, people: [{ name, avatarUrl?, discordAvatar? }], autoPlaces? }
 // Добавляет всех сразу. Дубликаты (по нику без учёта регистра) пропускаются.
@@ -19,7 +20,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: 'Нужна номинация и от 1 до 100 человек за один запрос' }, { status: 400 });
   }
 
-  const people: { name: string; avatarUrl: string | null; discordAvatar: string | null }[] = [];
+  const people: { name: string; avatarUrl: string | null; discordAvatar: string | null; discordId: string | null }[] = [];
   for (const [i, raw] of (body.people as InPerson[]).entries()) {
     const name = typeof raw.name === 'string' ? raw.name.trim() : '';
     if (!name || name.length > 100) {
@@ -33,6 +34,7 @@ export async function POST(req: NextRequest) {
       name,
       avatarUrl: typeof url === 'string' && url ? url : null,
       discordAvatar: typeof raw.discordAvatar === 'string' ? raw.discordAvatar : null,
+      discordId: typeof raw.discordId === 'string' ? raw.discordId : null,
     });
   }
 
@@ -73,8 +75,12 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const personIds: (string | null)[] = [];
+  for (const p of fresh) personIds.push(await ensurePerson(db, { name: p.name, discordId: p.discordId, avatarUrl: p.avatarUrl }));
+
   const rows = fresh.map((p, i) => ({
     nomination_id: body.nominationId,
+    person_id: personIds[i],
     name: p.name,
     avatar_url: p.avatarUrl ?? avatars.get(i) ?? null,
     sort_order: order++,

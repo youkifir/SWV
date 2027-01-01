@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
 import { requireAdmin } from '@/lib/auth';
+import { ensurePerson } from '@/lib/people';
 
 const unauthorized = () => NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
 const bad = (error: string) => NextResponse.json({ ok: false, error }, { status: 400 });
@@ -50,11 +51,14 @@ export async function POST(req: NextRequest) {
     .limit(1)
     .maybeSingle();
 
+  const personId = await ensurePerson(supabase, { name: cleanName, discordId: body?.discordId, avatarUrl: url ?? null });
+
   const { data, error } = await supabase
     .from('nominees')
     .insert({
       nomination_id: nominationId,
       name: cleanName,
+      person_id: personId,
       avatar_url: url ?? null,
       sort_order: (last?.sort_order ?? -1) + 1,
       place: pl ?? null,
@@ -83,6 +87,7 @@ export async function PATCH(req: NextRequest) {
     const n = checkName(name);
     if (!n) return bad('Имя — от 1 до 100 символов');
     update.name = n;
+    update.person_id = await ensurePerson(createServerClient(), { name: n, discordId: body?.discordId });
   }
   if (avatarUrl !== undefined) {
     const u = checkUrl(avatarUrl);

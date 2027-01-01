@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { adminFetch } from '@/lib/adminFetch';
 
-type Person = { key: string; name: string; avatarUrl: string | null; discordAvatar?: string | null; sources: string[] };
+type Person = { key: string; name: string; avatarUrl: string | null; discordAvatar?: string | null; discordId?: string | null; sources: string[] };
 type Tab = 'known' | 'discord' | 'text';
 
 type Props = {
@@ -102,7 +102,7 @@ export default function BulkAddNominees({ nominationId, existingNames, archive, 
       const data = await adminFetch('/api/admin/nominees/bulk', 'POST', {
         nominationId,
         autoPlaces: archive,
-        people: people.slice(i, i + CHUNK).map((p) => ({ name: p.name, avatarUrl: p.avatarUrl, discordAvatar: p.discordAvatar ?? null })),
+        people: people.slice(i, i + CHUNK).map((p) => ({ name: p.name, avatarUrl: p.avatarUrl, discordAvatar: p.discordAvatar ?? null, discordId: p.discordId ?? null })),
       });
       if (!data.ok) {
         failed = data.error ?? 'Не удалось добавить';

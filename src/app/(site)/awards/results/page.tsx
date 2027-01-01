@@ -12,6 +12,7 @@ export default function ResultsPage() {
   const [pastId, setPastId] = useState<string>('');
   const [results, setResults] = useState<NominationResult[] | null>(null);
   const [published, setPublished] = useState(true);
+  const [progress, setProgress] = useState<{ shown: number; total: number } | null>(null);
   const [loadingSeasons, setLoadingSeasons] = useState(true);
   const [loading, setLoading] = useState(false);
 
@@ -58,10 +59,12 @@ export default function ResultsPage() {
         if (cancelled) return;
         setPublished(Boolean(data.published));
         setResults(data.results ?? null);
+        setProgress(data.progress ?? null);
       } catch {
         if (cancelled) return;
         setPublished(false);
         setResults(null);
+        setProgress(null);
       }
       setLoading(false);
     }
@@ -99,6 +102,11 @@ export default function ResultsPage() {
               </button>
             ))}
           </div>
+        )}
+        {progress && progress.shown < progress.total && (
+          <p className="muted" style={{ marginTop: 16, fontSize: 14 }}>
+            Объявлено {progress.shown} из {progress.total} номинаций — остальные скоро
+          </p>
         )}
       </div>
 

@@ -17,6 +17,7 @@ export type Nomination = {
   cover_image_url: string | null;
   sort_order: number;
   is_active: boolean;
+  results_published?: boolean;
 };
 
 export type Nominee = {
@@ -27,6 +28,7 @@ export type Nominee = {
   sort_order: number;
   place?: number | null;
   archive_votes?: number | null;
+  person_id?: string | null;
 };
 
 export type VoterCode = {
@@ -36,6 +38,7 @@ export type VoterCode = {
   label: string | null;
   is_used: boolean;
   used_at: string | null;
+  person_id?: string | null;
 };
 
 export type Vote = {
